@@ -81,6 +81,6 @@ Audits can be found in the [audits](./audits/) folder.
 
 ## Licenses
 
-Bundles and their interfaces are licensed under `BUSL-1.1` (see [LICENSE](./LICENSE)), except `MidnightBundlesV2`, `BlueBundlesV1`, `VaultBundlesV1` and `VaultExitBundlesV1`, which remain under `MIT` (see [LICENSE-MIT](./LICENSE-MIT)).
+`MidnightBundlesV2`, `BlueBundlesV1`, `ZeroExLeverageBundlesV1`, `VaultBundlesV1`, and `VaultExitBundlesV1` are licensed under `BUSL-1.1` (see [LICENSE](./LICENSE)).
 
-All other files authored for this repository are under `MIT`.
+All other files authored for this repository, including interfaces, libraries, tests, and formal verification, are under `MIT` (see [LICENSE-MIT](./LICENSE-MIT)).
