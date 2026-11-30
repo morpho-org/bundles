@@ -88,13 +88,13 @@ contract ZeroExLeverageBundlesV1 is
         address wrappedNative
     ) external payable nonReentrant {
         require(block.timestamp <= deadline, DeadlinePassed());
+        require(collateralToBuy != 0, ZeroCollateralToBuy());
+        require(penaltyAssets == totalPenaltyAssets(reallocations), InconsistentPenaltyAssets());
         if (msg.value > 0) {
             // forge-lint: disable-next-item(arbitrary-send-eth) wrappedNative is chosen by msg.sender, who also receives the wrapped tokens.
             IWNative(wrappedNative).deposit{value: msg.value}();
             SafeTransferLib.safeTransfer(wrappedNative, msg.sender, msg.value);
         }
-        require(collateralToBuy != 0, ZeroCollateralToBuy());
-        require(penaltyAssets == totalPenaltyAssets(reallocations), InconsistentPenaltyAssets());
 
         if (collateralAssets > 0) {
             SafeTransferLib.safeTransferFrom(marketParams.collateralToken, msg.sender, address(this), collateralAssets);
