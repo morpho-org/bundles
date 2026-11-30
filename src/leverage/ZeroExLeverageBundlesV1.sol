@@ -161,10 +161,10 @@ contract ZeroExLeverageBundlesV1 is
 
     /// @dev Repays all of msg.sender's borrow shares; in Blue's callback, withdraws all collateral and swaps at most maxCollateralIn of it through 0x for at least minLoanOut.
     /// @dev The quote type is not enforced: maxCollateralIn and minLoanOut are expected to be the quote's input cap and output floor.
-    /// @dev To keep the collateral left after the repay, swapData is expected to be a 0x BUY quote with buyAmount = minLoanOut = debt plus a buffer for the interest accrued until execution, and maxSellAmount = maxCollateralIn.
+    /// @dev To keep the collateral left after the repay, swapData is expected to be a 0x BUY quote with buyAmount = minLoanOut, and maxSellAmount = maxCollateralIn.
     /// @dev To exit fully into loan assets, swapData is expected to be a 0x SELL quote with sellAmount = maxCollateralIn = msg.sender's collateral and minBuyAmount = minLoanOut.
     /// @dev As slippage protection, the call reverts if the swap would spend more than maxCollateralIn or returns less than minLoanOut.
-    /// @dev minLoanOut includes the loan assets used to repay the debt; if the swap returns less than the debt, the repayment reverts on Blue.
+    /// @dev Use the debt plus a buffer for the interest accrued until execution as minLoanOut, to avoid the repayment reverting on Blue.
     /// @dev The unsold collateral and the loan assets received above the debt are sent to msg.sender.
     /// @dev Without debt, withdraws all collateral to msg.sender and ignores maxCollateralIn, minLoanOut and swapData.
     /// @dev The msg.sender must have authorized this contract on Blue.
