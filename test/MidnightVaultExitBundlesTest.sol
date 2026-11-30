@@ -266,6 +266,7 @@ contract MidnightVaultExitBundlesTest is Test {
             type(uint256).max,
             new bytes32[](0),
             maxSeed,
+            RATE,
             noPermit(),
             block.timestamp
         );
@@ -280,7 +281,15 @@ contract MidnightVaultExitBundlesTest is Test {
         returns (uint256)
     {
         return bundle.midnightVaultExitBundlesV1InKindRedemptionByLiquidity(
-            address(vault), address(adapter), maxAssets, maxMarkets, excludedMarketIds, 0, noPermit(), block.timestamp
+            address(vault),
+            address(adapter),
+            maxAssets,
+            maxMarkets,
+            excludedMarketIds,
+            0,
+            RATE,
+            noPermit(),
+            block.timestamp
         );
     }
 
@@ -331,7 +340,11 @@ contract MidnightVaultExitBundlesTest is Test {
             address(morpho),
             abi.encodeCall(
                 morpho.flashLoan,
-                (address(usdc), seed, abi.encode(address(vault), address(adapter), adapterMarkets(), creditAssets))
+                (
+                    address(usdc),
+                    seed,
+                    abi.encode(address(vault), address(adapter), adapterMarkets(), creditAssets, seed, 0)
+                )
             ),
             1
         );
@@ -381,6 +394,46 @@ contract MidnightVaultExitBundlesTest is Test {
 
     function testMaxSeedForcesRounds() public {
         checkExit(ASSETS, ASSETS / 2);
+    }
+
+    function testUsesBlueAndMidnightFlashLiquidity() public {
+        uint256 seed = ASSETS + FEE;
+        uint256 blueSeed = seed / 2;
+        uint256 midnightSeed = seed - blueSeed;
+        deal(address(usdc), address(morpho), blueSeed);
+        deal(address(usdc), address(midnight), midnightSeed);
+
+        exit(ASSETS, 0);
+
+        assertEq(midnight.credit(IdLib.toId(market), address(this)), ASSETS, "credit");
+        assertEq(usdc.balanceOf(address(morpho)), blueSeed, "Blue seed repaid");
+        assertEq(usdc.balanceOf(address(midnight)), midnightSeed + FEE, "Midnight seed and fee");
+    }
+
+    function testUsesOnlyMidnightFlashLiquidity() public {
+        uint256 seed = ASSETS + FEE;
+        deal(address(usdc), address(morpho), 0);
+        deal(address(usdc), address(midnight), seed);
+
+        exit(ASSETS, 0);
+
+        assertEq(midnight.credit(IdLib.toId(market), address(this)), ASSETS, "credit");
+        assertEq(usdc.balanceOf(address(midnight)), seed + FEE, "Midnight seed and fee");
+    }
+
+    function testSettlementFeeAboveMax() public {
+        vm.expectRevert(MidnightVaultExitBundlesV1.SettlementFeeAboveMax.selector);
+        bundle.midnightVaultExitBundlesV1InKindRedemptionByLiquidity(
+            address(vault),
+            address(adapter),
+            ASSETS,
+            1,
+            new bytes32[](0),
+            0,
+            RATE - 1,
+            noPermit(),
+            block.timestamp
+        );
     }
 
     function testLiquiditySortedExitUsesLargestMarketFirst() public {
@@ -473,6 +526,7 @@ contract MidnightVaultExitBundlesTest is Test {
             type(uint256).max,
             new bytes32[](0),
             0,
+            RATE,
             permit,
             block.timestamp
         );
@@ -501,6 +555,7 @@ contract MidnightVaultExitBundlesTest is Test {
             type(uint256).max,
             new bytes32[](0),
             0,
+            RATE,
             permit,
             block.timestamp
         );
@@ -563,6 +618,7 @@ contract MidnightVaultExitBundlesTest is Test {
             1,
             new bytes32[](0),
             0,
+            RATE,
             noPermit(),
             block.timestamp - 1
         );
@@ -577,6 +633,12 @@ contract MidnightVaultExitBundlesTest is Test {
         vm.prank(address(morpho));
         vm.expectRevert(MidnightVaultExitBundlesV1.UnauthorizedCallback.selector);
         bundle.onMorphoFlashLoan(ASSETS, "");
+    }
+
+    function testUnsolicitedMidnightCallback() public {
+        vm.prank(address(midnight));
+        vm.expectRevert(MidnightVaultExitBundlesV1.UnauthorizedCallback.selector);
+        bundle.onFlashLoan(address(this), new address[](1), new uint256[](1), "");
     }
 
     function testMissingMidnightAuthorization(bool forAdapter) public {
@@ -606,6 +668,7 @@ contract MidnightVaultExitBundlesTest is Test {
             1,
             new bytes32[](0),
             0,
+            RATE,
             noPermit(),
             block.timestamp
         );
@@ -653,6 +716,7 @@ contract MidnightVaultExitBundlesTest is Test {
                     1,
                     new bytes32[](0),
                     seed,
+                    RATE,
                     noPermit(),
                     block.timestamp
                 )
