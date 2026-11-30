@@ -120,11 +120,12 @@ contract ZeroExLeverageBundlesV1 is
         requireMaxLtv(marketParams, msg.sender, maxLtv);
     }
 
-    /// @dev Repays minRepayAssets of msg.sender's debt; in Blue's callback, withdraws collateralToSell and sells it through 0x for at least minRepayAssets.
+    /// @dev Repays minRepayAssets of msg.sender's debt, capped at the debt; in Blue's callback, withdraws collateralToSell and sells it through 0x for at least minRepayAssets.
     /// @dev swapData is expected to be a 0x SELL quote with sellAmount = collateralToSell and minBuyAmount = minRepayAssets.
     /// @dev If the swap would spend more than collateralToSell or returns less than minRepayAssets, the call reverts.
-    /// @dev minRepayAssets must be non-zero and must not exceed msg.sender's debt, or else Blue reverts.
-    /// @dev The debt is repaid by assets: to repay all the debt or sell all the collateral, use Close.
+    /// @dev If minRepayAssets is at least msg.sender's debt, all the debt is repaid by shares.
+    /// @dev minRepayAssets and msg.sender's debt must be non-zero, or else Blue reverts.
+    /// @dev To sell all the collateral, use Close.
     /// @dev Unsold collateral is supplied back; the loan assets received above minRepayAssets repay the remaining debt, and the rest is sent to msg.sender.
     /// @dev The msg.sender must be healthy on Blue with minRepayAssets repaid and collateralToSell withdrawn, or else Blue reverts: the health check is performed before the surplus repays debt.
     /// @dev The msg.sender must have authorized this contract on Blue.
@@ -140,17 +141,27 @@ contract ZeroExLeverageBundlesV1 is
         require(block.timestamp <= deadline, DeadlinePassed());
         TokenLib.forceApproveMax(marketParams.loanToken, BLUE);
 
+        Id id = marketParams.id();
+        uint256 borrowShares = IMorpho(BLUE).position(id, msg.sender).borrowShares;
+        Market memory market = IMorpho(BLUE).market(id);
+        if (market.lastUpdate != block.timestamp) {
+            // forge-lint: disable-next-line(reentrancy-no-eth) The entrypoint lock remains active.
+            IMorpho(BLUE).accrueInterest(marketParams);
+            market = IMorpho(BLUE).market(id);
+        }
+        bool repayAll = minRepayAssets >= borrowShares.toAssetsUp(market.totalBorrowAssets, market.totalBorrowShares);
+
         // forge-lint: disable-next-item(reentrancy-no-eth) The entrypoint lock remains active through the callback.
         IMorpho(BLUE)
             .repay(
                 marketParams,
-                minRepayAssets,
-                0,
+                repayAll ? 0 : minRepayAssets,
+                repayAll ? borrowShares : 0,
                 msg.sender,
                 abi.encode(
                     this.zeroExLeverageBundlesV1Delever.selector,
                     msg.sender,
-                    abi.encode(marketParams, collateralToSell, swapData)
+                    abi.encode(marketParams, collateralToSell, minRepayAssets, swapData)
                 )
             );
         requireMaxLtv(marketParams, msg.sender, maxLtv);
@@ -301,12 +312,12 @@ contract ZeroExLeverageBundlesV1 is
     }
 
     function executeDelever(uint256 assets, address sender, bytes memory operationData) internal {
-        (MarketParams memory marketParams, uint256 collateralToSell, bytes memory swapData) =
-            abi.decode(operationData, (MarketParams, uint256, bytes));
+        (MarketParams memory marketParams, uint256 collateralToSell, uint256 minRepayAssets, bytes memory swapData) =
+            abi.decode(operationData, (MarketParams, uint256, uint256, bytes));
 
         IMorpho(BLUE).withdrawCollateral(marketParams, collateralToSell, sender, address(this));
         (uint256 spent, uint256 received) =
-            swap(marketParams.collateralToken, marketParams.loanToken, collateralToSell, assets, swapData);
+            swap(marketParams.collateralToken, marketParams.loanToken, collateralToSell, minRepayAssets, swapData);
 
         if (collateralToSell > spent) {
             TokenLib.forceApproveMax(marketParams.collateralToken, BLUE);

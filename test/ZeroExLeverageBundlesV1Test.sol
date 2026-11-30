@@ -376,6 +376,39 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         assertNoResiduals();
     }
 
+    function testDeleverRepaysAllWhenMinRepayAssetsExceedsDebt() public {
+        uint256 debtBefore = openPosition();
+        uint256 minRepayAssets = debtBefore - 1e18;
+        uint256 collateralToSell = minRepayAssets;
+        bytes memory swapData =
+            buildExactInSwapData(address(collateralToken), address(loanToken), collateralToSell, minRepayAssets);
+        uint256 remainingDebt = 2e18;
+        repayOnBehalfOfUser(debtBefore - remainingDebt);
+        uint256 loanBalanceBefore = loanToken.balanceOf(user);
+        uint256 collateralBefore = morpho.position(marketParams.id(), user).collateral;
+
+        vm.prank(user);
+        bundle.zeroExLeverageBundlesV1Delever(
+            marketParams, collateralToSell, minRepayAssets, swapData, type(uint256).max, block.timestamp
+        );
+
+        Position memory position = morpho.position(marketParams.id(), user);
+        assertEq(position.borrowShares, 0);
+        assertEq(position.collateral, collateralBefore - collateralToSell);
+        assertApproxEqAbs(loanToken.balanceOf(user) - loanBalanceBefore, minRepayAssets - remainingDebt, 2);
+        assertNoResiduals();
+    }
+
+    /// @dev Repays assets of user's debt from a third party.
+    function repayOnBehalfOfUser(uint256 assets) internal {
+        address thirdParty = makeAddr("thirdParty");
+        deal(address(loanToken), thirdParty, assets);
+        vm.startPrank(thirdParty);
+        safeApprove(loanToken, address(morpho), assets);
+        morpho.repay(marketParams, assets, 0, user, "");
+        vm.stopPrank();
+    }
+
     function testDeleverEnforcesMaxLtv() public {
         uint256 debt = openPosition();
         uint256 collateralToSell = debt / 2;
