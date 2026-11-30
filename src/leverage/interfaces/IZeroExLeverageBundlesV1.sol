@@ -34,8 +34,9 @@ interface IZeroExLeverageBundlesV1 {
         uint256 maxLtv,
         PublicAllocations[] calldata reallocations,
         uint256 penaltyAssets,
-        uint256 deadline
-    ) external;
+        uint256 deadline,
+        address wrappedNative
+    ) external payable;
 
     function zeroExLeverageBundlesV1Delever(
         MarketParams memory marketParams,
