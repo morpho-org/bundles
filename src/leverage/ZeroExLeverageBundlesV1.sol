@@ -19,6 +19,7 @@ import {UtilsLib} from "../../lib/midnight/src/libraries/UtilsLib.sol";
 import {WAD} from "../../lib/midnight/src/libraries/ConstantsLib.sol";
 import {IERC20} from "../../lib/vault-v2/src/interfaces/IERC20.sol";
 import {TokenLib} from "../libraries/TokenLib.sol";
+import {IWNative} from "../libraries/interfaces/IWNative.sol";
 
 /// @dev Leverage bundle for Morpho Blue that swaps through 0x AllowanceHolder, using Blue's callbacks instead of flash loans (a flash loan is only taken to pay the public allocator's penalties when loanAssets doesn't cover them).
 /// @dev Inherits the token safety requirements of Morpho Blue (see Morpho.sol).
@@ -69,6 +70,9 @@ contract ZeroExLeverageBundlesV1 is
     /// @dev The surplus of loan assets repays msg.sender's debt and the rest is sent to msg.sender; the collateral bought above collateralToBuy is supplied for msg.sender.
     /// @dev With maxBorrowAssets > 0, the msg.sender must be healthy on Blue with maxBorrowAssets borrowed and collateralAssets + collateralToBuy supplied, or else Blue reverts: the health check is performed before the surplus repays debt.
     /// @dev The msg.sender must have approved this contract for collateralAssets and loanAssets, and authorized it on Blue when maxBorrowAssets > 0.
+    /// @dev When msg.value is non-zero, it is wrapped using wrappedNative and transferred to msg.sender before the regular ERC20 pulls.
+    /// @dev Native tokens may be combined with an existing wrappedNative balance and are not required to match any individual transfer amount.
+    /// @dev wrappedNative must behave like WETH9.
     /// @dev maxLtv caps msg.sender's resulting LTV; type(uint256).max disables it.
     function zeroExLeverageBundlesV1Lever(
         MarketParams memory marketParams,
@@ -80,9 +84,15 @@ contract ZeroExLeverageBundlesV1 is
         uint256 maxLtv,
         PublicAllocations[] calldata reallocations,
         uint256 penaltyAssets,
-        uint256 deadline
-    ) external nonReentrant {
+        uint256 deadline,
+        address wrappedNative
+    ) external payable nonReentrant {
         require(block.timestamp <= deadline, DeadlinePassed());
+        if (msg.value > 0) {
+            // forge-lint: disable-next-item(arbitrary-send-eth) wrappedNative is chosen by msg.sender, who also receives the wrapped tokens.
+            IWNative(wrappedNative).deposit{value: msg.value}();
+            SafeTransferLib.safeTransfer(wrappedNative, msg.sender, msg.value);
+        }
         require(collateralToBuy != 0, ZeroCollateralToBuy());
         require(penaltyAssets == totalPenaltyAssets(reallocations), InconsistentPenaltyAssets());
 
