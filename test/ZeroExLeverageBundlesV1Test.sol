@@ -753,6 +753,34 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         assertNoResiduals();
     }
 
+    function testLeverRejectsReallocationsWithoutBorrow() public {
+        setUpIlliquidMarket();
+        uint256 loanAssets = 10e18;
+        uint256 penaltyAssets = 0.12e18;
+        fundUserWithLoanAssets(loanAssets);
+        bytes memory swapData =
+            buildSwapData(address(loanToken), address(collateralToken), loanAssets - penaltyAssets, 5e18);
+
+        vm.expectRevert(IZeroExLeverageBundlesV1.InconsistentBorrowInput.selector);
+        vm.prank(user);
+        bundle.zeroExLeverageBundlesV1Lever(
+            marketParams,
+            0,
+            loanAssets,
+            5e18,
+            0,
+            swapData,
+            type(uint256).max,
+            idleReallocation(12e18, PENALTY),
+            penaltyAssets,
+            block.timestamp
+        );
+
+        assertEq(loanToken.balanceOf(user), loanAssets);
+        assertEq(loanToken.balanceOf(vault), 0);
+        assertNoResiduals();
+    }
+
     function testLeverWithZeroPenaltySkipsFlashLoan() public {
         setUpIlliquidMarket();
         publicAllocator.setPenalty(vault, 0);
