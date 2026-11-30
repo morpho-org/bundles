@@ -19,6 +19,7 @@ import {ErrorsLib as BlueErrorsLib} from "../lib/morpho-blue/src/libraries/Error
 import {IMorpho} from "../lib/morpho-blue/src/interfaces/IMorpho.sol";
 import {ORACLE_PRICE_SCALE} from "../lib/morpho-blue/src/libraries/ConstantsLib.sol";
 import {TokenLib} from "../src/libraries/TokenLib.sol";
+import {OracleMock} from "../lib/morpho-blue/src/mocks/OracleMock.sol";
 
 contract ZeroExLeverageBundlesV1Test is LeverageTest {
     using MarketParamsLib for MarketParams;
@@ -321,18 +322,7 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         assertNoResiduals();
     }
 
-    function testLeverRevertsWhenLiquidatedDuringSwap() public {
-        MidSwapLiquidator liquidator = new MidSwapLiquidator(morpho);
-        deal(address(loanToken), address(liquidator), 1e24);
-
-        // Other borrower's collateral in Blue, so that the seized collateral can be transferred.
-        address other = makeAddr("other");
-        deal(address(collateralToken), other, 100e18);
-        vm.startPrank(other);
-        safeApprove(collateralToken, address(morpho), 100e18);
-        morpho.supplyCollateral(marketParams, 100e18, other, "");
-        vm.stopPrank();
-
+    function testLeverWithoutBorrowRevertsWhenUnhealthyBeforeSwap() public {
         // The user borrows 9,800 against 10 collateral at a price of 1,500, then the price drops to 1,000.
         oracle.setPrice(1_500 * ORACLE_PRICE_SCALE);
         deal(address(collateralToken), user, 10e18);
@@ -345,14 +335,13 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         settler.setRate(1, 1_000);
         deal(address(loanToken), user, 0);
 
-        // The user levers without borrowing to rescue the position, and is liquidated from within the swap.
+        // The user levers without borrowing to rescue the position, which is still unhealthy with the collateral supplied.
         fundUser(address(bundle), 1e18);
         fundUserWithLoanAssets(6_000e18);
-        settler.setReentry(address(liquidator), abi.encodeCall(MidSwapLiquidator.liquidateAll, (marketParams, user)));
         bytes memory swapData = buildSwapData(address(loanToken), address(collateralToken), 6_000e18, 1e18);
         Position memory positionBefore = morpho.position(marketParams.id(), user);
 
-        vm.expectRevert(IZeroExLeverageBundlesV1.PositionLiquidated.selector);
+        vm.expectRevert(IZeroExLeverageBundlesV1.LtvExceeded.selector);
         vm.prank(user);
         bundle.zeroExLeverageBundlesV1Lever(
             marketParams, 1e18, 6_000e18, 1e18, 0, swapData, 0.5e18, noReallocations(), 0, block.timestamp
@@ -361,6 +350,69 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         Position memory positionAfter = morpho.position(marketParams.id(), user);
         assertEq(positionAfter.collateral, positionBefore.collateral);
         assertEq(positionAfter.borrowShares, positionBefore.borrowShares);
+        assertNoResiduals();
+    }
+
+    function testLeverRevertsWhenLiquidatedDuringSwap() public {
+        openPosition();
+        uint256 collateralToBuy = 1e18;
+        uint256 maxBorrowAssets = 2e18;
+        bytes memory swapData =
+            buildSwapData(address(loanToken), address(collateralToken), maxBorrowAssets, collateralToBuy);
+        setUpMidSwapLiquidation();
+        Position memory positionBefore = morpho.position(marketParams.id(), user);
+
+        vm.expectRevert(IZeroExLeverageBundlesV1.PositionLiquidated.selector);
+        vm.prank(user);
+        bundle.zeroExLeverageBundlesV1Lever(
+            marketParams,
+            0,
+            0,
+            collateralToBuy,
+            maxBorrowAssets,
+            swapData,
+            type(uint256).max,
+            noReallocations(),
+            0,
+            block.timestamp
+        );
+
+        assertPositionAndPriceUnchanged(positionBefore);
+    }
+
+    function testDeleverRevertsWhenLiquidatedDuringSwap() public {
+        uint256 debt = openPosition();
+        uint256 minRepayAssets = debt / 2;
+        uint256 collateralToSell = minRepayAssets;
+        bytes memory swapData =
+            buildExactInSwapData(address(collateralToken), address(loanToken), collateralToSell, minRepayAssets);
+        setUpMidSwapLiquidation();
+        Position memory positionBefore = morpho.position(marketParams.id(), user);
+
+        vm.expectRevert(IZeroExLeverageBundlesV1.PositionLiquidated.selector);
+        vm.prank(user);
+        bundle.zeroExLeverageBundlesV1Delever(
+            marketParams, collateralToSell, minRepayAssets, swapData, type(uint256).max, block.timestamp
+        );
+
+        assertPositionAndPriceUnchanged(positionBefore);
+    }
+
+    /// @dev Makes the swap lower the oracle price and liquidate the user, whose position is healthy at the current price.
+    function setUpMidSwapLiquidation() internal {
+        MidSwapLiquidator liquidator = new MidSwapLiquidator(morpho);
+        deal(address(loanToken), address(liquidator), 1e24);
+        settler.setReentry(
+            address(liquidator),
+            abi.encodeCall(MidSwapLiquidator.lowerPriceAndLiquidate, (marketParams, user, ORACLE_PRICE_SCALE / 4))
+        );
+    }
+
+    function assertPositionAndPriceUnchanged(Position memory positionBefore) internal view {
+        Position memory positionAfter = morpho.position(marketParams.id(), user);
+        assertEq(positionAfter.collateral, positionBefore.collateral);
+        assertEq(positionAfter.borrowShares, positionBefore.borrowShares);
+        assertEq(oracle.price(), ORACLE_PRICE_SCALE);
         assertNoResiduals();
     }
 
@@ -1060,9 +1112,10 @@ contract MidSwapLiquidator {
         MORPHO = morpho;
     }
 
-    function liquidateAll(MarketParams calldata marketParams, address borrower) external {
+    function lowerPriceAndLiquidate(MarketParams calldata marketParams, address borrower, uint256 newPrice) external {
+        OracleMock(marketParams.oracle).setPrice(newPrice);
         Position memory position = MORPHO.position(MarketParamsLib.id(marketParams), borrower);
         TokenLib.safeApprove(marketParams.loanToken, address(MORPHO), type(uint256).max);
-        MORPHO.liquidate(marketParams, borrower, 0, position.borrowShares, "");
+        MORPHO.liquidate(marketParams, borrower, position.collateral / 2, 0, "");
     }
 }
