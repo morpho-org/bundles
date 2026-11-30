@@ -19,6 +19,7 @@ import {UtilsLib} from "../../lib/midnight/src/libraries/UtilsLib.sol";
 import {WAD} from "../../lib/midnight/src/libraries/ConstantsLib.sol";
 import {IERC20} from "../../lib/vault-v2/src/interfaces/IERC20.sol";
 import {TokenLib} from "../libraries/TokenLib.sol";
+import {IWNative} from "../libraries/interfaces/IWNative.sol";
 
 /// @dev Leverage bundle for Morpho Blue that swaps through 0x AllowanceHolder, using Blue's callbacks instead of flash loans (a flash loan is only taken to pay the public allocator's penalties when loanAssets doesn't cover them).
 /// @dev Inherits the token safety requirements of Morpho Blue (see Morpho.sol).
@@ -28,7 +29,7 @@ import {TokenLib} from "../libraries/TokenLib.sol";
 /// @dev Zero checks are not systematically performed.
 /// @dev This contract is not meant to hold token balances between transactions: there is no guarantee about how such balances are used.
 /// @dev swapData is the 0x AllowanceHolder quote's transaction.data, called unchanged on AllowanceHolder. The calldata is not validated, so each swap is bounded only by the input cap and the output floor.
-/// @dev Blue's health checks are performed before the surplus of the swap is used, so a Lever or Delever call can revert even if the position would be healthy once the surplus has repaid debt. Consider tighter slippage bounds to mitigate this error case.
+/// @dev Users should not rely on the surplus for health checks on Blue. In particular, health checks are performed before the surplus of the swap is used, so a Lever or Delever call can revert even if the position would be healthy once the surplus has repaid debt. Consider tighter slippage bounds to mitigate this error case.
 /// @dev ALLOWANCE_HOLDER is hardcoded to the address of 0x AllowanceHolder on the chains supporting the Cancun hardfork; this contract must not be deployed on a chain where AllowanceHolder is at another address.
 /// @dev Because the swap can make arbitrary calls, all entrypoints remain locked throughout the call to this contract.
 contract ZeroExLeverageBundlesV1 is
@@ -72,6 +73,9 @@ contract ZeroExLeverageBundlesV1 is
     /// @dev The surplus of loan assets repays msg.sender's debt and the rest is sent to msg.sender; the collateral bought above collateralToBuy is supplied for msg.sender.
     /// @dev With maxBorrowAssets > 0, the msg.sender must be healthy on Blue with maxBorrowAssets borrowed and collateralAssets + collateralToBuy supplied, or else Blue reverts: the health check is performed before the surplus repays debt.
     /// @dev The msg.sender must have approved this contract for collateralAssets and loanAssets, and authorized it on Blue when maxBorrowAssets > 0.
+    /// @dev When msg.value is non-zero, it is wrapped using wrappedNative and transferred to msg.sender before the regular ERC20 pulls.
+    /// @dev Native tokens may be combined with an existing wrappedNative balance and are not required to match any individual transfer amount.
+    /// @dev wrappedNative must behave like WETH9.
     /// @dev maxLtv caps msg.sender's resulting LTV; type(uint256).max disables it.
     function zeroExLeverageBundlesV1Lever(
         MarketParams memory marketParams,
@@ -83,12 +87,18 @@ contract ZeroExLeverageBundlesV1 is
         uint256 maxLtv,
         PublicAllocations[] calldata reallocations,
         uint256 penaltyAssets,
-        uint256 deadline
-    ) external nonReentrant {
+        uint256 deadline,
+        address wrappedNative
+    ) external payable nonReentrant {
         require(block.timestamp <= deadline, DeadlinePassed());
         require(collateralToBuy != 0, ZeroCollateralToBuy());
         require(maxBorrowAssets > 0 || reallocations.length == 0, InconsistentBorrowInput());
         require(penaltyAssets == totalPenaltyAssets(reallocations), InconsistentPenaltyAssets());
+        if (msg.value > 0) {
+            // forge-lint: disable-next-item(arbitrary-send-eth) wrappedNative is chosen by msg.sender, who also receives the wrapped tokens.
+            IWNative(wrappedNative).deposit{value: msg.value}();
+            SafeTransferLib.safeTransfer(wrappedNative, msg.sender, msg.value);
+        }
 
         if (collateralAssets > 0) {
             SafeTransferLib.safeTransferFrom(marketParams.collateralToken, msg.sender, address(this), collateralAssets);
@@ -162,10 +172,10 @@ contract ZeroExLeverageBundlesV1 is
 
     /// @dev Repays all of msg.sender's borrow shares; in Blue's callback, withdraws all collateral and swaps at most maxCollateralIn of it through 0x for at least minLoanOut.
     /// @dev The quote type is not enforced: maxCollateralIn and minLoanOut are expected to be the quote's input cap and output floor.
-    /// @dev To keep the collateral left after the repay, swapData is expected to be a 0x BUY quote with buyAmount = minLoanOut = debt plus a buffer for the interest accrued until execution, and maxSellAmount = maxCollateralIn.
+    /// @dev To keep the collateral left after the repay, swapData is expected to be a 0x BUY quote with buyAmount = minLoanOut, and maxSellAmount = maxCollateralIn.
     /// @dev To exit fully into loan assets, swapData is expected to be a 0x SELL quote with sellAmount = maxCollateralIn = msg.sender's collateral and minBuyAmount = minLoanOut.
     /// @dev As slippage protection, the call reverts if the swap would spend more than maxCollateralIn or returns less than minLoanOut.
-    /// @dev minLoanOut includes the loan assets used to repay the debt; if the swap returns less than the debt, the repayment reverts on Blue.
+    /// @dev Use the debt plus a buffer for the interest accrued until execution as minLoanOut, to avoid the repayment reverting on Blue.
     /// @dev The unsold collateral and the loan assets received above the debt are sent to msg.sender.
     /// @dev Without debt, withdraws all collateral to msg.sender and ignores maxCollateralIn, minLoanOut and swapData.
     /// @dev The msg.sender must have authorized this contract on Blue.
