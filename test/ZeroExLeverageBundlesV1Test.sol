@@ -962,7 +962,8 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
             type(uint256).max,
             idleReallocation(12e18, PENALTY),
             penaltyAssets,
-            block.timestamp
+            block.timestamp,
+            address(0)
         );
 
         assertEq(loanToken.balanceOf(user), loanAssets);
