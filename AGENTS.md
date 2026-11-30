@@ -2,7 +2,6 @@
 
 - `.github/workflows/forge-old.yml` is a backup CI running an older, pinned forge version. Bugs in that forge version are expected: don't report or warn about them.
 - `CERTORAKEY` exposure in the Certora workflow is an accepted low-impact risk. Do not add dependency hardening solely to protect it; assess verification integrity and other credentials separately.
-- Bundle implementations are licensed under `BUSL-1.1` (see [LICENSE](./LICENSE)); interfaces, libraries, tests, and formal verification are licensed under `MIT` (see [LICENSE-MIT](./LICENSE-MIT)).
 
 ## Regular CI check
 
