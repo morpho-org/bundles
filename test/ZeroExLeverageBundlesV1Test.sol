@@ -1060,7 +1060,7 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
     function _supplyLiquidity(MarketParams memory market) internal {
         deal(market.loanToken, supplier, LIQUIDITY);
         vm.startPrank(supplier);
-        ITestToken(market.loanToken).approve(address(morpho), type(uint256).max);
+        safeApprove(ITestToken(market.loanToken), address(morpho), type(uint256).max);
         morpho.supply(market, LIQUIDITY, 0, supplier, "");
         vm.stopPrank();
     }
