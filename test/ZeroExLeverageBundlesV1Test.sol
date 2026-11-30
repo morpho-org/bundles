@@ -17,7 +17,7 @@ import {PublicAllocatorMock} from "./helpers/PublicAllocatorMock.sol";
 import {PublicAllocations} from "../src/leverage/interfaces/IBluePublicAllocator.sol";
 import {IMorphoBase} from "../lib/morpho-blue/src/interfaces/IMorpho.sol";
 import {ErrorsLib as BlueErrorsLib} from "../lib/morpho-blue/src/libraries/ErrorsLib.sol";
-import {ERC20} from "../lib/midnight/test/erc20s/ERC20.sol";
+import {WETHMock} from "./helpers/WETHMock.sol";
 
 contract ZeroExLeverageBundlesV1Test is LeverageTest {
     using MarketParamsLib for MarketParams;
@@ -1222,19 +1222,5 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         assertEq(collateralToken.allowance(address(bundle), address(allowanceHolder)), 0);
         assertEq(allowanceHolder.transientAllowance(address(settler), address(bundle), address(loanToken)), 0);
         assertEq(allowanceHolder.transientAllowance(address(settler), address(bundle), address(collateralToken)), 0);
-    }
-}
-
-/// @dev Minimal wrapped-native token: deposit() mints 1:1 for the native tokens sent.
-contract WETHMock is ERC20 {
-    constructor() ERC20("Wrapped Ether", "WETH") {}
-
-    function deposit() external payable {
-        balanceOf[msg.sender] += msg.value;
-    }
-
-    function withdraw(uint256 amount) external {
-        balanceOf[msg.sender] -= amount;
-        payable(msg.sender).transfer(amount);
     }
 }
