@@ -19,7 +19,10 @@ import {UtilsLib} from "../../lib/midnight/src/libraries/UtilsLib.sol";
 import {WAD} from "../../lib/midnight/src/libraries/ConstantsLib.sol";
 import {IERC20} from "../../lib/vault-v2/src/interfaces/IERC20.sol";
 import {TokenLib} from "../libraries/TokenLib.sol";
-import {IWNative} from "../libraries/interfaces/IWNative.sol";
+
+interface IWNative {
+    function deposit() external payable;
+}
 
 /// @dev Leverage bundle for Morpho Blue that swaps through 0x AllowanceHolder, using Blue's callbacks instead of flash loans (a flash loan is only taken to pay the public allocator's penalties when loanAssets doesn't cover them).
 /// @dev Inherits the token safety requirements of Morpho Blue (see Morpho.sol).
