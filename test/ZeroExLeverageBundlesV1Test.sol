@@ -322,37 +322,6 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         assertNoResiduals();
     }
 
-    function testLeverWithoutBorrowRevertsWhenUnhealthyBeforeSwap() public {
-        // The user borrows 9,800 against 10 collateral at a price of 1,500, then the price drops to 1,000.
-        oracle.setPrice(1_500 * ORACLE_PRICE_SCALE);
-        deal(address(collateralToken), user, 10e18);
-        vm.startPrank(user);
-        safeApprove(collateralToken, address(morpho), 10e18);
-        morpho.supplyCollateral(marketParams, 10e18, user, "");
-        morpho.borrow(marketParams, 9_800e18, 0, user, user);
-        vm.stopPrank();
-        oracle.setPrice(1_000 * ORACLE_PRICE_SCALE);
-        settler.setRate(1, 1_000);
-        deal(address(loanToken), user, 0);
-
-        // The user levers without borrowing to rescue the position, which is still unhealthy with the collateral supplied.
-        fundUser(address(bundle), 1e18);
-        fundUserWithLoanAssets(6_000e18);
-        bytes memory swapData = buildSwapData(address(loanToken), address(collateralToken), 6_000e18, 1e18);
-        Position memory positionBefore = morpho.position(marketParams.id(), user);
-
-        vm.expectRevert(IZeroExLeverageBundlesV1.LtvExceeded.selector);
-        vm.prank(user);
-        bundle.zeroExLeverageBundlesV1Lever(
-            marketParams, 1e18, 6_000e18, 1e18, 0, swapData, 0.5e18, noReallocations(), 0, block.timestamp
-        );
-
-        Position memory positionAfter = morpho.position(marketParams.id(), user);
-        assertEq(positionAfter.collateral, positionBefore.collateral);
-        assertEq(positionAfter.borrowShares, positionBefore.borrowShares);
-        assertNoResiduals();
-    }
-
     function testLeverRevertsWhenLiquidatedDuringSwap() public {
         openPosition();
         uint256 collateralToBuy = 1e18;

@@ -68,7 +68,7 @@ contract ZeroExLeverageBundlesV1 is
     /// @dev swapData is expected to be a 0x BUY quote with buyAmount = collateralToBuy and maxSellAmount = loanAssets + maxBorrowAssets - penaltyAssets.
     /// @dev If the swap would spend more than loanAssets + maxBorrowAssets - penaltyAssets or buy less than collateralToBuy, the call reverts.
     /// @dev The surplus of loan assets repays msg.sender's debt and the rest is sent to msg.sender; the collateral bought above collateralToBuy is supplied for msg.sender.
-    /// @dev The msg.sender must be healthy on Blue with maxBorrowAssets borrowed and collateralAssets + collateralToBuy supplied, or else the call reverts: the health check is performed before the surplus repays debt.
+    /// @dev With maxBorrowAssets > 0, the msg.sender must be healthy on Blue with maxBorrowAssets borrowed and collateralAssets + collateralToBuy supplied, or else Blue reverts: the health check is performed before the surplus repays debt.
     /// @dev The msg.sender must have approved this contract for collateralAssets and loanAssets, and authorized it on Blue when maxBorrowAssets > 0.
     /// @dev maxLtv caps msg.sender's resulting LTV; type(uint256).max disables it.
     function zeroExLeverageBundlesV1Lever(
@@ -248,7 +248,6 @@ contract ZeroExLeverageBundlesV1 is
         ) = abi.decode(leverData, (MarketParams, address, uint256, uint256, uint256, bytes));
 
         if (maxBorrowAssets > 0) IMorpho(BLUE).borrow(marketParams, maxBorrowAssets, 0, sender, address(this));
-        else requireMaxLtv(marketParams, sender, marketParams.lltv);
         Id id = marketParams.id();
         uint256 borrowSharesBefore = IMorpho(BLUE).position(id, sender).borrowShares;
         (uint256 spent, uint256 received) =
