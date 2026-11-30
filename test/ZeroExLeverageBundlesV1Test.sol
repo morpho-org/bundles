@@ -16,6 +16,9 @@ import {PublicAllocatorMock} from "./helpers/PublicAllocatorMock.sol";
 import {PublicAllocations} from "../src/leverage/interfaces/IBluePublicAllocator.sol";
 import {IMorphoBase} from "../lib/morpho-blue/src/interfaces/IMorpho.sol";
 import {ErrorsLib as BlueErrorsLib} from "../lib/morpho-blue/src/libraries/ErrorsLib.sol";
+import {IMorpho} from "../lib/morpho-blue/src/interfaces/IMorpho.sol";
+import {ORACLE_PRICE_SCALE} from "../lib/morpho-blue/src/libraries/ConstantsLib.sol";
+import {TokenLib} from "../src/libraries/TokenLib.sol";
 
 contract ZeroExLeverageBundlesV1Test is LeverageTest {
     using MarketParamsLib for MarketParams;
@@ -315,6 +318,49 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         assertEq(position.collateral, collateralToBuy);
         assertEq(position.borrowShares, 0);
         assertEq(loanToken.balanceOf(user), loanAssets - collateralToBuy);
+        assertNoResiduals();
+    }
+
+    function testLeverRevertsWhenLiquidatedDuringSwap() public {
+        MidSwapLiquidator liquidator = new MidSwapLiquidator(morpho);
+        deal(address(loanToken), address(liquidator), 1e24);
+
+        // Other borrower's collateral in Blue, so that the seized collateral can be transferred.
+        address other = makeAddr("other");
+        deal(address(collateralToken), other, 100e18);
+        vm.startPrank(other);
+        safeApprove(collateralToken, address(morpho), 100e18);
+        morpho.supplyCollateral(marketParams, 100e18, other, "");
+        vm.stopPrank();
+
+        // The user borrows 9,800 against 10 collateral at a price of 1,500, then the price drops to 1,000.
+        oracle.setPrice(1_500 * ORACLE_PRICE_SCALE);
+        deal(address(collateralToken), user, 10e18);
+        vm.startPrank(user);
+        safeApprove(collateralToken, address(morpho), 10e18);
+        morpho.supplyCollateral(marketParams, 10e18, user, "");
+        morpho.borrow(marketParams, 9_800e18, 0, user, user);
+        vm.stopPrank();
+        oracle.setPrice(1_000 * ORACLE_PRICE_SCALE);
+        settler.setRate(1, 1_000);
+        deal(address(loanToken), user, 0);
+
+        // The user levers without borrowing to rescue the position, and is liquidated from within the swap.
+        fundUser(address(bundle), 1e18);
+        fundUserWithLoanAssets(6_000e18);
+        settler.setReentry(address(liquidator), abi.encodeCall(MidSwapLiquidator.liquidateAll, (marketParams, user)));
+        bytes memory swapData = buildSwapData(address(loanToken), address(collateralToken), 6_000e18, 1e18);
+        Position memory positionBefore = morpho.position(marketParams.id(), user);
+
+        vm.expectRevert(IZeroExLeverageBundlesV1.PositionLiquidated.selector);
+        vm.prank(user);
+        bundle.zeroExLeverageBundlesV1Lever(
+            marketParams, 1e18, 6_000e18, 1e18, 0, swapData, 0.5e18, noReallocations(), 0, block.timestamp
+        );
+
+        Position memory positionAfter = morpho.position(marketParams.id(), user);
+        assertEq(positionAfter.collateral, positionBefore.collateral);
+        assertEq(positionAfter.borrowShares, positionBefore.borrowShares);
         assertNoResiduals();
     }
 
@@ -1004,5 +1050,19 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         assertEq(collateralToken.allowance(address(bundle), address(allowanceHolder)), 0);
         assertEq(allowanceHolder.transientAllowance(address(settler), address(bundle), address(loanToken)), 0);
         assertEq(allowanceHolder.transientAllowance(address(settler), address(bundle), address(collateralToken)), 0);
+    }
+}
+
+contract MidSwapLiquidator {
+    IMorpho internal immutable MORPHO;
+
+    constructor(IMorpho morpho) {
+        MORPHO = morpho;
+    }
+
+    function liquidateAll(MarketParams calldata marketParams, address borrower) external {
+        Position memory position = MORPHO.position(MarketParamsLib.id(marketParams), borrower);
+        TokenLib.safeApprove(marketParams.loanToken, address(MORPHO), type(uint256).max);
+        MORPHO.liquidate(marketParams, borrower, 0, position.borrowShares, "");
     }
 }

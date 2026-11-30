@@ -29,6 +29,7 @@ import {TokenLib} from "../libraries/TokenLib.sol";
 /// @dev Blue's health checks are performed before the surplus of the swap is used, so a Lever or Delever call can revert even if the position would be healthy once the surplus has repaid debt. Consider tighter slippage bounds to mitigate this error case.
 /// @dev ALLOWANCE_HOLDER is hardcoded to the address of 0x AllowanceHolder on the chains supporting the Cancun hardfork; this contract must not be deployed on a chain where AllowanceHolder is at another address.
 /// @dev Because the swap can make arbitrary calls, all entrypoints remain locked throughout the call to this contract.
+/// @dev Lever and Delever revert if the sender's collateral on Blue decreases during the swap, which notably prevents a liquidation from within the swap.
 contract ZeroExLeverageBundlesV1 is
     IZeroExLeverageBundlesV1,
     IMorphoSupplyCollateralCallback,
@@ -247,8 +248,11 @@ contract ZeroExLeverageBundlesV1 is
         ) = abi.decode(leverData, (MarketParams, address, uint256, uint256, uint256, bytes));
 
         if (maxBorrowAssets > 0) IMorpho(BLUE).borrow(marketParams, maxBorrowAssets, 0, sender, address(this));
+        Id id = marketParams.id();
+        uint256 collateralBefore = IMorpho(BLUE).position(id, sender).collateral;
         (uint256 spent, uint256 received) =
             swap(marketParams.loanToken, marketParams.collateralToken, maxSwapIn, collateralToBuy, swapData);
+        require(IMorpho(BLUE).position(id, sender).collateral >= collateralBefore, PositionLiquidated());
 
         repaySurplus(marketParams, sender, maxSwapIn - spent);
         if (received > collateralToBuy) {
@@ -305,8 +309,11 @@ contract ZeroExLeverageBundlesV1 is
             abi.decode(operationData, (MarketParams, uint256, bytes));
 
         IMorpho(BLUE).withdrawCollateral(marketParams, collateralToSell, sender, address(this));
+        Id id = marketParams.id();
+        uint256 collateralBefore = IMorpho(BLUE).position(id, sender).collateral;
         (uint256 spent, uint256 received) =
             swap(marketParams.collateralToken, marketParams.loanToken, collateralToSell, assets, swapData);
+        require(IMorpho(BLUE).position(id, sender).collateral >= collateralBefore, PositionLiquidated());
 
         if (collateralToSell > spent) {
             TokenLib.forceApproveMax(marketParams.collateralToken, BLUE);
