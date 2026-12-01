@@ -8,6 +8,7 @@ import {PublicAllocations} from "./IBluePublicAllocator.sol";
 interface IZeroExLeverageBundlesV1 {
     /// ERRORS ///
     error DeadlinePassed();
+    error ExcessiveLoanAssets();
     error ExcessiveInput();
     error InconsistentPenaltyAssets();
     error InconsistentTokens();
@@ -15,7 +16,7 @@ interface IZeroExLeverageBundlesV1 {
     error LtvExceeded();
     error Reentrancy();
     error UnauthorizedCallback();
-    error ZeroCollateralToBuy();
+    error ZeroMinReceived();
 
     /// STORAGE GETTERS ///
     function BLUE() external view returns (address);
@@ -27,8 +28,8 @@ interface IZeroExLeverageBundlesV1 {
         MarketParams memory marketParams,
         uint256 collateralAssets,
         uint256 loanAssets,
-        uint256 collateralToBuy,
-        uint256 maxBorrowAssets,
+        uint256 maxSpent,
+        uint256 minReceived,
         bytes calldata swapData,
         uint256 maxLtv,
         PublicAllocations[] calldata reallocations,
@@ -39,8 +40,8 @@ interface IZeroExLeverageBundlesV1 {
 
     function zeroExLeverageBundlesV1Delever(
         MarketParams memory marketParams,
-        uint256 collateralToSell,
-        uint256 minRepayAssets,
+        uint256 maxSpent,
+        uint256 minReceived,
         bytes calldata swapData,
         uint256 maxLtv,
         uint256 deadline
@@ -48,8 +49,8 @@ interface IZeroExLeverageBundlesV1 {
 
     function zeroExLeverageBundlesV1Close(
         MarketParams memory marketParams,
-        uint256 maxCollateralIn,
-        uint256 minLoanOut,
+        uint256 maxSpent,
+        uint256 minReceived,
         bytes calldata swapData,
         uint256 deadline
     ) external;
