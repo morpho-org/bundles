@@ -188,8 +188,7 @@ contract ZeroExLeverageBundlesV1 is
         require(block.timestamp <= deadline, DeadlinePassed());
 
         Position memory position = IMorpho(BLUE).position(marketParams.id(), msg.sender);
-        bytes memory operationData =
-            abi.encode(marketParams, position.collateral, maxCollateralIn, minLoanOut, swapData);
+        bytes memory closeData = abi.encode(marketParams, position.collateral, maxCollateralIn, minLoanOut, swapData);
         if (position.borrowShares > 0) {
             TokenLib.forceApproveMax(marketParams.loanToken, BLUE);
             // forge-lint: disable-next-item(reentrancy-no-eth) The entrypoint lock remains active through the callback.
@@ -199,10 +198,10 @@ contract ZeroExLeverageBundlesV1 is
                     0,
                     position.borrowShares,
                     msg.sender,
-                    abi.encode(this.zeroExLeverageBundlesV1Close.selector, msg.sender, operationData)
+                    abi.encode(this.zeroExLeverageBundlesV1Close.selector, msg.sender, closeData)
                 );
         } else {
-            executeClose(0, msg.sender, operationData);
+            executeClose(0, msg.sender, closeData);
         }
     }
 
