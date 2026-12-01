@@ -259,42 +259,6 @@ contract ZeroExLeverageBundlesV1 is
         }
     }
 
-    function executeDelever(uint256 repaidAssets, bytes memory operationData) internal {
-        (MarketParams memory marketParams, uint256 collateralToSell, bytes memory swapData) =
-            abi.decode(operationData, (MarketParams, uint256, bytes));
-
-        IMorpho(BLUE).withdrawCollateral(marketParams, collateralToSell, initiator, address(this));
-        (uint256 spent, uint256 received) =
-            swap(marketParams.collateralToken, marketParams.loanToken, collateralToSell, repaidAssets, swapData);
-
-        if (collateralToSell > spent) {
-            TokenLib.forceApproveMax(marketParams.collateralToken, BLUE);
-            IMorpho(BLUE).supplyCollateral(marketParams, collateralToSell - spent, initiator, "");
-        }
-        repaySurplus(marketParams, received - repaidAssets);
-    }
-
-    function executeClose(uint256 repaidAssets, bytes memory operationData) internal {
-        (
-            MarketParams memory marketParams,
-            uint256 collateral,
-            uint256 maxCollateralIn,
-            uint256 minLoanOut,
-            bytes memory swapData
-        ) = abi.decode(operationData, (MarketParams, uint256, uint256, uint256, bytes));
-
-        IMorpho(BLUE).withdrawCollateral(marketParams, collateral, initiator, address(this));
-        (uint256 spent, uint256 received) =
-            swap(marketParams.collateralToken, marketParams.loanToken, maxCollateralIn, minLoanOut, swapData);
-
-        if (collateral > spent) {
-            SafeTransferLib.safeTransfer(marketParams.collateralToken, initiator, collateral - spent);
-        }
-        if (received > repaidAssets) {
-            SafeTransferLib.safeTransfer(marketParams.loanToken, initiator, received - repaidAssets);
-        }
-    }
-
     /// @dev All touched markets' loan token must be loanToken, such that all penalties are paid in that same token.
     function executePublicAllocations(address loanToken, PublicAllocations[] memory reallocations) internal {
         if (reallocations.length > 0) {
@@ -339,6 +303,21 @@ contract ZeroExLeverageBundlesV1 is
         return penaltyAssets;
     }
 
+    function executeDelever(uint256 repaidAssets, bytes memory operationData) internal {
+        (MarketParams memory marketParams, uint256 collateralToSell, bytes memory swapData) =
+            abi.decode(operationData, (MarketParams, uint256, bytes));
+
+        IMorpho(BLUE).withdrawCollateral(marketParams, collateralToSell, initiator, address(this));
+        (uint256 spent, uint256 received) =
+            swap(marketParams.collateralToken, marketParams.loanToken, collateralToSell, repaidAssets, swapData);
+
+        if (collateralToSell > spent) {
+            TokenLib.forceApproveMax(marketParams.collateralToken, BLUE);
+            IMorpho(BLUE).supplyCollateral(marketParams, collateralToSell - spent, initiator, "");
+        }
+        repaySurplus(marketParams, received - repaidAssets);
+    }
+
     /// @dev Repays initiator's debt with the surplus of loan assets, and sends what is left above the debt to initiator.
     /// @dev Accrues interest when needed.
     function repaySurplus(MarketParams memory marketParams, uint256 surplus) internal {
@@ -355,6 +334,27 @@ contract ZeroExLeverageBundlesV1 is
                 if (borrowShares > 0) IMorpho(BLUE).repay(marketParams, 0, borrowShares, initiator, "");
                 SafeTransferLib.safeTransfer(marketParams.loanToken, initiator, surplus - debt);
             }
+        }
+    }
+
+    function executeClose(uint256 repaidAssets, bytes memory operationData) internal {
+        (
+            MarketParams memory marketParams,
+            uint256 collateral,
+            uint256 maxCollateralIn,
+            uint256 minLoanOut,
+            bytes memory swapData
+        ) = abi.decode(operationData, (MarketParams, uint256, uint256, uint256, bytes));
+
+        IMorpho(BLUE).withdrawCollateral(marketParams, collateral, initiator, address(this));
+        (uint256 spent, uint256 received) =
+            swap(marketParams.collateralToken, marketParams.loanToken, maxCollateralIn, minLoanOut, swapData);
+
+        if (collateral > spent) {
+            SafeTransferLib.safeTransfer(marketParams.collateralToken, initiator, collateral - spent);
+        }
+        if (received > repaidAssets) {
+            SafeTransferLib.safeTransfer(marketParams.loanToken, initiator, received - repaidAssets);
         }
     }
 
