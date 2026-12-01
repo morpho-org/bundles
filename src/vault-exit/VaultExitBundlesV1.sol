@@ -23,8 +23,8 @@ import {UtilsLib} from "../../lib/metamorpho/lib/morpho-blue/src/libraries/Utils
 
 /// @dev Meant to be used to exit a vault that allocates assets to Morpho Blue. The user gets Morpho Blue shares (in-kind redemption), assets (withdrawal), or both.
 /// @dev Vaults that are used with this contract must be Vault V1 (MetaMorpho V1 or V1.1) or Vault V2.
-/// @dev Vault V2 that are used with this contract must have only one adapter, and that adapter must be the MorphoMarketV1AdapterV2.
-/// @dev Vault V1 that are used with this contract must not be Morpho Blue's fee recipient, otherwise its expected supply assets are underestimated since the shares internally computed do not include the accrued fee shares.
+/// @dev Vault V2 instances that are used with this contract must have only one adapter, and that adapter must be the MorphoMarketV1AdapterV2.
+/// @dev Vault V1 instances that are used with this contract must not be Morpho Blue's fee recipient, otherwise their expected supply assets are underestimated since the shares internally computed do not include the accrued fee shares.
 /// @dev Inherits the token safety requirements of Morpho Vaults and their dependencies.
 /// @dev Unusable with tokens that revert on such a sequence: approve(..., 0); approve(..., type(uint256).max).
 /// @dev When using a Vault V2 with this contract, the receiveAssetsGate must allow this contract to receive the withdrawn assets. The gate can query the bundle's initiator through to the exposed transient variable.
@@ -113,7 +113,7 @@ contract VaultExitBundlesV1 is IVaultExitBundlesV1, IMorphoSupplyCallback, IMorp
     /// @dev If the liquidity adapter has some liquidity, withdrawing from the vault instead of calling this function avoids the penalty.
     /// @dev It's acknowledged that it is possible to call this function with duplicate markets in the list.
     /// @dev Passing as marketParamsList a superset of the adapter's market list makes the call immune to vault allocation changes.
-    /// @dev The market list can change before inclusion: additions can be anticipated when timelocked, and market not in the list are skipped.
+    /// @dev The market list can change before inclusion: additions can be anticipated when timelocked, and markets not in the list are skipped.
     /// @dev The vault share price is not checked: any drop (e.g. a bad debt realisation) is not quickly reversed, so a reverted exit retried later would be on similar or worse terms.
     /// @dev The Morpho Blue market share price is not checked: at most a wei per supply is lost to rounding, assuming a reasonable supply share price, which is expected since markets are curated.
     function vaultExitBundlesV1InKindRedemptionVaultV2(

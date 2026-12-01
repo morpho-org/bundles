@@ -942,7 +942,7 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         assertNoResiduals();
     }
 
-    function testLeverRejectsReallocationsWithoutBorrow() public {
+    function testLeverReallocatesWithoutBorrow() public {
         setUpIlliquidMarket();
         uint256 loanAssets = 10e18;
         uint256 penaltyAssets = 0.12e18;
@@ -950,7 +950,6 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         bytes memory swapData =
             buildSwapData(address(loanToken), address(collateralToken), loanAssets - penaltyAssets, 5e18);
 
-        vm.expectRevert(IZeroExLeverageBundlesV1.InconsistentBorrowInput.selector);
         vm.prank(user);
         bundle.zeroExLeverageBundlesV1Lever(
             marketParams,
@@ -966,8 +965,11 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
             address(0)
         );
 
-        assertEq(loanToken.balanceOf(user), loanAssets);
-        assertEq(loanToken.balanceOf(vault), 0);
+        Position memory position = morpho.position(marketParams.id(), user);
+        assertEq(position.collateral, 5e18);
+        assertEq(position.borrowShares, 0);
+        assertEq(loanToken.balanceOf(user), 0);
+        assertEq(loanToken.balanceOf(vault), penaltyAssets);
         assertNoResiduals();
     }
 

@@ -9,7 +9,6 @@ interface IZeroExLeverageBundlesV1 {
     /// ERRORS ///
     error DeadlinePassed();
     error ExcessiveInput();
-    error InconsistentBorrowInput();
     error InconsistentPenaltyAssets();
     error InconsistentTokens();
     error InsufficientOutput();

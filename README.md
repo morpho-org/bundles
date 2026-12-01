@@ -1,9 +1,9 @@
 # Morpho Bundles
 
 Opinionated bundles to interact with the Morpho protocols.
-Each entry-point execute a chain of calls, enabling to do multiple interactions in a single transaction.
-Bundles have other benefits as well: being able to do atomic checks, being able to receive callbacks (e.g. to use flashloans), and simplifying calldata verification.
-Entry-points are end-user-facing: they should be usable out of the box and are not meant to be called by other contracts.
+Each entrypoint executes a chain of calls, enabling multiple interactions in a single transaction.
+Bundles have other benefits as well: being able to do atomic checks, being able to receive callbacks (e.g. to use flash loans), and simplifying calldata verification.
+Entrypoints are end-user-facing: they should be usable out of the box and are not meant to be called by other contracts.
 
 Bundles are not meant to hold token balances (including native tokens) between transactions.
 Users should expect tokens left to the bundles as lost.
@@ -22,8 +22,8 @@ See the entrypoint's NatSpec for parameters, validation limits, and ratifier aut
 
 Taker-side:
 
-- `midnightBundlesV2BuyWithUnitsTargetAndWithdrawCollateral` — buy a target number of units across offers and, repay debt if `repayEnabled` and target is not reached, then withdraw collateral.
-- `midnightBundlesV2BuyWithAssetsTargetAndWithdrawCollateral` — buy a target loan-asset amount across offers and, repay debt if `repayEnabled` and target is not reached, then withdraw collateral.
+- `midnightBundlesV2BuyWithUnitsTargetAndWithdrawCollateral` — buy a target number of units across offers, repay debt if `repayEnabled` and the target is not reached, then withdraw collateral.
+- `midnightBundlesV2BuyWithAssetsTargetAndWithdrawCollateral` — buy a target loan-asset amount across offers, repay debt if `repayEnabled` and the target is not reached, then withdraw collateral.
 - `midnightBundlesV2SupplyCollateralAndSellWithUnitsTarget` — supply collateral, then sell a target number of units, filling it first by withdrawing credit and then across offers.
 - `midnightBundlesV2SupplyCollateralAndSellWithAssetsTarget` — supply collateral, then sell a target loan-asset amount, filling it first by withdrawing credit and then across offers.
 
