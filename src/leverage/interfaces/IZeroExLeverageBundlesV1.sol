@@ -15,7 +15,6 @@ interface IZeroExLeverageBundlesV1 {
     error LtvExceeded();
     error Reentrancy();
     error UnauthorizedCallback();
-    error ZeroBorrowShares();
     error ZeroCollateralToBuy();
 
     /// STORAGE GETTERS ///
