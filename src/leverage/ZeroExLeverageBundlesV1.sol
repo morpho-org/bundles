@@ -24,6 +24,7 @@ import {IWNative} from "../libraries/interfaces/IWNative.sol";
 /// @dev Leverage bundle for Morpho Blue that swaps through 0x AllowanceHolder, using Blue's callbacks instead of flash loans (a flash loan is only taken to pay the public allocator's penalties when loanAssets doesn't cover them).
 /// @dev Inherits the token safety requirements of Morpho Blue (see Morpho.sol).
 /// @dev Unusable with tokens that revert on such a sequence: approve(..., 0); approve(..., type(uint256).max).
+/// @dev Markets with the same collateral token and loan token are not supported.
 /// @dev No-ops are not systematically prevented.
 /// @dev Zero checks are not systematically performed.
 /// @dev This contract is not meant to hold token balances between transactions: there is no guarantee about how such balances are used.
