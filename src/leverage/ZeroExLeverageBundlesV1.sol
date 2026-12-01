@@ -21,7 +21,7 @@ import {IERC20} from "../../lib/vault-v2/src/interfaces/IERC20.sol";
 import {TokenLib} from "../libraries/TokenLib.sol";
 import {IWNative} from "../libraries/interfaces/IWNative.sol";
 
-/// @dev Leverage bundle for Morpho Blue that swaps through 0x AllowanceHolder, using Blue's callbacks instead of flash loans (a flash loan is only taken to pay the public allocator's penalties when loanAssets doesn't cover them).
+/// @dev Leverage bundle for Morpho Blue that swaps through 0x AllowanceHolder. Lever uses a flash loan for the upfront public allocator penalties.
 /// @dev Inherits the token safety requirements of Morpho Blue (see Morpho.sol).
 /// @dev Unusable with tokens that revert on such a sequence: approve(..., 0); approve(..., type(uint256).max).
 /// @dev Markets with the same collateral token and loan token are not supported.
@@ -65,7 +65,7 @@ contract ZeroExLeverageBundlesV1 is
 
     /// @dev Pulls collateralAssets and loanAssets from msg.sender, executes the public reallocations and supplies collateralAssets + collateralToBuy for msg.sender; in Blue's callback, borrows at most maxBorrowAssets and buys at least collateralToBuy through 0x.
     /// @dev penaltyAssets must be the aggregate penalty of the reallocations, so that it can be verified from the calldata.
-    /// @dev penaltyAssets is paid to the public allocator upfront from loanAssets. If penaltyAssets > loanAssets, the difference is flash loaned and repaid from maxBorrowAssets.
+    /// @dev Blue must have penaltyAssets + 1 loan token units available before the reallocations. The extra unit keeps the flash loan nonzero when there is no penalty.
     /// @dev reallocations must be empty when maxBorrowAssets is zero.
     /// @dev All public reallocations execute unconditionally.
     /// @dev The quote type is not enforced: loanAssets + maxBorrowAssets - penaltyAssets and collateralToBuy are expected to be the quote's input cap and output floor.
@@ -120,19 +120,13 @@ contract ZeroExLeverageBundlesV1 is
             swapData
         );
 
-        if (penaltyAssets > loanAssets) {
-            // forge-lint: disable-next-item(reentrancy-no-eth) The entrypoint lock remains active through the callback.
-            IMorpho(BLUE)
-                .flashLoan(
-                    marketParams.loanToken,
-                    penaltyAssets - loanAssets,
-                    abi.encode(marketParams, msg.sender, collateralAssets + collateralToBuy, reallocations, leverData)
-                );
-        } else {
-            executePublicAllocations(marketParams.loanToken, reallocations);
-            // forge-lint: disable-next-item(reentrancy-no-eth) The entrypoint lock remains active through the callback.
-            IMorpho(BLUE).supplyCollateral(marketParams, collateralAssets + collateralToBuy, msg.sender, leverData);
-        }
+        // forge-lint: disable-next-item(reentrancy-no-eth) The entrypoint lock remains active through the callback.
+        IMorpho(BLUE)
+            .flashLoan(
+                marketParams.loanToken,
+                penaltyAssets + 1,
+                abi.encode(marketParams, msg.sender, collateralAssets + collateralToBuy, reallocations, leverData)
+            );
         requireMaxLtv(marketParams, msg.sender, maxLtv);
     }
 
@@ -249,7 +243,7 @@ contract ZeroExLeverageBundlesV1 is
     /// INTERNAL ///
 
     /// @dev maxSwapIn is loanAssets + maxBorrowAssets - penaltyAssets.
-    /// @dev The flash-loaned amount, if any, is repaid by leaving unspent borrowed assets in this contract.
+    /// @dev The swap and surplus repayment leave penaltyAssets + 1 loan token units in this contract to repay the flash loan.
     function executeLever(bytes calldata leverData) internal {
         (
             MarketParams memory marketParams,

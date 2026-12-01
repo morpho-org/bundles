@@ -960,7 +960,7 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         _testLeverWithPenalty(marketReallocation(12e18, PENALTY), 0);
     }
 
-    function testLeverFlashLoansOnlyUncoveredPenalty() public {
+    function testLeverFlashLoansFullPenaltyWithPartialWalletFunding() public {
         setUpIlliquidMarket();
         _testLeverWithPenalty(idleReallocation(12e18, PENALTY), 0.05e18);
     }
@@ -978,7 +978,7 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
 
         vm.expectCall(
             address(morpho),
-            abi.encodeWithSelector(IMorphoBase.flashLoan.selector, address(loanToken), penaltyAssets - loanAssets),
+            abi.encodeWithSelector(IMorphoBase.flashLoan.selector, address(loanToken), penaltyAssets + 1),
             1
         );
         vm.prank(user);
@@ -1005,7 +1005,7 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         assertNoResiduals();
     }
 
-    function testLeverFromLoanAssetsPaysPenaltyWithoutFlashLoan() public {
+    function testLeverFlashLoansFullPenaltyWithSufficientWalletFunding() public {
         setUpIlliquidMarket();
         uint256 loanAssets = 10e18;
         uint256 collateralToBuy = 20e18;
@@ -1016,7 +1016,11 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
             address(loanToken), address(collateralToken), loanAssets + maxBorrowAssets - penaltyAssets, collateralToBuy
         );
 
-        vm.expectCall(address(morpho), abi.encodeWithSelector(IMorphoBase.flashLoan.selector), 0);
+        vm.expectCall(
+            address(morpho),
+            abi.encodeWithSelector(IMorphoBase.flashLoan.selector, address(loanToken), penaltyAssets + 1),
+            1
+        );
         vm.prank(user);
         bundle.zeroExLeverageBundlesV1Lever(
             marketParams,
@@ -1069,7 +1073,7 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         assertNoResiduals();
     }
 
-    function testLeverWithZeroPenaltySkipsFlashLoan() public {
+    function testLeverWithZeroPenaltyFlashLoansOneUnitWithoutResidue() public {
         setUpIlliquidMarket();
         publicAllocator.setPenalty(vault, 0);
         uint256 collateralAssets = 10e18;
@@ -1079,7 +1083,7 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         bytes memory swapData =
             buildSwapData(address(loanToken), address(collateralToken), maxBorrowAssets, collateralToBuy);
 
-        vm.expectCall(address(morpho), abi.encodeWithSelector(IMorphoBase.flashLoan.selector), 0);
+        vm.expectCall(address(morpho), abi.encodeWithSelector(IMorphoBase.flashLoan.selector, address(loanToken), 1), 1);
         vm.prank(user);
         bundle.zeroExLeverageBundlesV1Lever(
             marketParams,
