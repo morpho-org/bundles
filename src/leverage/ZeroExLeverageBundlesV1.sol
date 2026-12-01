@@ -99,7 +99,7 @@ contract ZeroExLeverageBundlesV1 is
         }
 
         uint256 borrowAssets = requiredAssets - loanAssets;
-        bytes memory leverData = abi.encode(marketParams, minReceived, borrowAssets, maxSpent, swapData);
+        bytes memory leverData = abi.encode(marketParams, borrowAssets, maxSpent, minReceived, swapData);
 
         uint256 collateralToSupply = collateralAssets + minReceived;
         if (penaltyAssets > loanAssets) {
@@ -178,9 +178,9 @@ contract ZeroExLeverageBundlesV1 is
 
         (
             MarketParams memory marketParams,
-            uint256 minReceived,
             uint256 borrowAssets,
             uint256 maxSpent,
+            uint256 minReceived,
             bytes memory swapData
         ) = abi.decode(data, (MarketParams, uint256, uint256, uint256, bytes));
         executeLever(marketParams, borrowAssets, maxSpent, minReceived, swapData);
