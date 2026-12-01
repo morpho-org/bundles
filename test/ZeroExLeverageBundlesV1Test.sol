@@ -715,7 +715,7 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
     }
 
     function testRepayCallbackRejectsUnknownSelector() public {
-        bytes memory callbackData = abi.encode(bytes4(0xdeadbeef), user, bytes(""));
+        bytes memory callbackData = abi.encode(bytes4(0xdeadbeef), bytes(""));
 
         vm.expectRevert(IZeroExLeverageBundlesV1.UnauthorizedCallback.selector);
         vm.prank(address(morpho));
@@ -1004,16 +1004,17 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         setUpIlliquidMarket();
         uint256 loanAssets = 10e18;
         uint256 penaltyAssets = 0.12e18;
+        uint256 collateralToBuy = 5e18;
         fundUserWithLoanAssets(loanAssets);
         bytes memory swapData =
-            buildSwapData(address(loanToken), address(collateralToken), loanAssets - penaltyAssets, 5e18);
+            buildSwapData(address(loanToken), address(collateralToken), loanAssets - penaltyAssets, collateralToBuy);
 
         vm.prank(user);
         bundle.zeroExLeverageBundlesV1Lever(
             marketParams,
             0,
             loanAssets,
-            5e18,
+            collateralToBuy,
             0,
             swapData,
             type(uint256).max,
@@ -1024,9 +1025,9 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         );
 
         Position memory position = morpho.position(marketParams.id(), user);
-        assertEq(position.collateral, 5e18);
+        assertEq(position.collateral, collateralToBuy);
         assertEq(position.borrowShares, 0);
-        assertEq(loanToken.balanceOf(user), 0);
+        assertEq(loanToken.balanceOf(user), loanAssets - penaltyAssets - collateralToBuy);
         assertEq(loanToken.balanceOf(vault), penaltyAssets);
         assertNoResiduals();
     }
