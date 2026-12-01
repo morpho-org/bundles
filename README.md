@@ -2,7 +2,7 @@
 
 Opinionated bundles to interact with the Morpho protocols.
 Each entrypoint executes a chain of calls, enabling multiple interactions in a single transaction.
-Bundles have other benefits as well: being able to do atomic checks, being able to receive callbacks (e.g. to use flash loans), and simplifying calldata verification.
+Bundles have other benefits as well: being able to do atomic checks, being able to receive callbacks (e.g. to use flashloans), and simplifying calldata verification.
 Entrypoints are end-user-facing: they should be usable out of the box and are not meant to be called by other contracts.
 
 Bundles are not meant to hold token balances (including native tokens) between transactions.
