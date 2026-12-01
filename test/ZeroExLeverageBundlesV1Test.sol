@@ -299,6 +299,36 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         assertNoResiduals();
     }
 
+    function testLeverExactInput() public {
+        uint256 collateralAssets = 10e18;
+        uint256 collateralToBuy = 10e18;
+        uint256 maxBorrowAssets = 10e18;
+        fundUser(address(bundle), collateralAssets);
+        settler.setRate(11, 10);
+        bytes memory swapData =
+            buildExactInSwapData(address(loanToken), address(collateralToken), maxBorrowAssets, collateralToBuy);
+
+        vm.prank(user);
+        bundle.zeroExLeverageBundlesV1Lever(
+            marketParams,
+            collateralAssets,
+            0,
+            collateralToBuy,
+            maxBorrowAssets,
+            swapData,
+            type(uint256).max,
+            noReallocations(),
+            0,
+            block.timestamp,
+            address(0)
+        );
+
+        Position memory position = morpho.position(marketParams.id(), user);
+        assertEq(position.collateral, collateralAssets + 11e18);
+        assertEq(_debt(position, morpho.market(marketParams.id())), maxBorrowAssets);
+        assertNoResiduals();
+    }
+
     function testLeverSurplusAboveDebtIsSentToUser() public {
         uint256 loanAssets = 10e18;
         uint256 collateralToBuy = 5e18;
@@ -347,6 +377,28 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         uint256 debtAfter = _debt(afterPosition, morpho.market(marketParams.id()));
         assertGe(debtBefore - debtAfter, minRepayAssets);
         assertEq(beforePosition.collateral - afterPosition.collateral, collateralToSell);
+        assertEq(loanToken.balanceOf(user), loanBalanceBefore);
+        assertNoResiduals();
+    }
+
+    function testDeleverExactOutput() public {
+        uint256 debtBefore = openPosition();
+        Position memory beforePosition = morpho.position(marketParams.id(), user);
+        uint256 collateralToSell = 6e18;
+        uint256 minRepayAssets = 5e18;
+        bytes memory swapData =
+            buildSwapData(address(collateralToken), address(loanToken), collateralToSell, minRepayAssets);
+        uint256 loanBalanceBefore = loanToken.balanceOf(user);
+
+        vm.prank(user);
+        bundle.zeroExLeverageBundlesV1Delever(
+            marketParams, collateralToSell, minRepayAssets, swapData, type(uint256).max, block.timestamp
+        );
+
+        Position memory afterPosition = morpho.position(marketParams.id(), user);
+        uint256 debtAfter = _debt(afterPosition, morpho.market(marketParams.id()));
+        assertEq(debtBefore - debtAfter, minRepayAssets);
+        assertEq(beforePosition.collateral - afterPosition.collateral, minRepayAssets);
         assertEq(loanToken.balanceOf(user), loanBalanceBefore);
         assertNoResiduals();
     }

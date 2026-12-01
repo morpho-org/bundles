@@ -56,10 +56,10 @@ The three entrypoints that consume market liquidity (`blueBundlesV1SupplyCollate
 
 ### [ZeroExLeverageBundlesV1](src/leverage/ZeroExLeverageBundlesV1.sol)
 
-- `zeroExLeverageBundlesV1Lever` — pull collateral and/or loan assets, borrow, and buy a chosen amount of collateral through 0x to open or increase a leveraged position.
+- `zeroExLeverageBundlesV1Lever` — pull collateral and/or loan assets, borrow, and swap loan assets for collateral through 0x to open or increase a leveraged position; either a chosen amount of collateral is bought, or a chosen amount of loan assets is sold.
   Supports VaultV2's BluePublicAllocator to bring liquidity to the market before the borrow.
   Any excess token is used in the position if possible.
-- `zeroExLeverageBundlesV1Delever` — sell a chosen amount of collateral through 0x and repay debt with the proceeds.
+- `zeroExLeverageBundlesV1Delever` — swap collateral for loan assets through 0x and repay debt with the proceeds; either a chosen amount of collateral is sold, or a chosen amount of loan assets is bought.
   Any excess token is used in the position if possible.
 - `zeroExLeverageBundlesV1Close` — repay the full debt by swapping collateral through 0x; either a chosen amount of loan token is bought, or all of the collateral is sold.
   Any excess token is transferred to the user.
