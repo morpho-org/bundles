@@ -598,7 +598,7 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         openPosition();
         repayAllOnBehalfOfUser();
 
-        vm.expectRevert(IZeroExLeverageBundlesV1.ZeroBorrowShares.selector);
+        vm.expectRevert(bytes(BlueErrorsLib.INCONSISTENT_INPUT));
         vm.prank(user);
         bundle.zeroExLeverageBundlesV1Close(marketParams, type(uint256).max, 0, "", block.timestamp);
         assertNoResiduals();
@@ -734,21 +734,6 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         bundle.onMorphoRepay(0, "");
 
         vm.expectRevert(IZeroExLeverageBundlesV1.UnauthorizedCallback.selector);
-        bundle.onMorphoFlashLoan(0, "");
-        assertNoResiduals();
-    }
-
-    function testCallbacksRejectUninitiatedMorphoCall() public {
-        vm.expectRevert(IZeroExLeverageBundlesV1.UnauthorizedCallback.selector);
-        vm.prank(address(morpho));
-        bundle.onMorphoSupplyCollateral(0, "");
-
-        vm.expectRevert(IZeroExLeverageBundlesV1.UnauthorizedCallback.selector);
-        vm.prank(address(morpho));
-        bundle.onMorphoRepay(0, "");
-
-        vm.expectRevert(IZeroExLeverageBundlesV1.UnauthorizedCallback.selector);
-        vm.prank(address(morpho));
         bundle.onMorphoFlashLoan(0, "");
         assertNoResiduals();
     }
