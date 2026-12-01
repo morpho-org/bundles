@@ -152,7 +152,12 @@ contract ZeroExLeverageBundlesV1 is
         TokenLib.forceApproveMax(marketParams.loanToken, BLUE);
 
         bytes memory deleverData = abi.encode(marketParams, collateralToSell, swapData);
-        repayWithCallback(marketParams, minRepayAssets, 0, this.zeroExLeverageBundlesV1Delever.selector, deleverData);
+        bytes memory repayData = abi.encode(
+            this.zeroExLeverageBundlesV1Delever.selector, // selector
+            deleverData // operationData
+        );
+        // forge-lint: disable-next-item(reentrancy-no-eth) The entrypoint lock remains active through the callback.
+        IMorpho(BLUE).repay(marketParams, minRepayAssets, 0, msg.sender, repayData);
         requireMaxLtv(marketParams, msg.sender, maxLtv);
     }
 
@@ -186,7 +191,12 @@ contract ZeroExLeverageBundlesV1 is
             swapData
         );
         TokenLib.forceApproveMax(marketParams.loanToken, BLUE);
-        repayWithCallback(marketParams, 0, position.borrowShares, this.zeroExLeverageBundlesV1Close.selector, closeData);
+        bytes memory repayData = abi.encode(
+            this.zeroExLeverageBundlesV1Close.selector, // selector
+            closeData // operationData
+        );
+        // forge-lint: disable-next-item(reentrancy-no-eth) The entrypoint lock remains active through the callback.
+        IMorpho(BLUE).repay(marketParams, 0, position.borrowShares, msg.sender, repayData);
     }
 
     /// CALLBACKS ///
@@ -222,8 +232,9 @@ contract ZeroExLeverageBundlesV1 is
             (MarketParams memory marketParams, uint256 collateralToSell, bytes memory swapData) =
                 abi.decode(operationData, (MarketParams, uint256, bytes));
 
+            IMorpho(BLUE).withdrawCollateral(marketParams, collateralToSell, initiator, address(this));
             (uint256 spent, uint256 received) =
-                withdrawAndSwapCollateral(marketParams, collateralToSell, collateralToSell, repaidAssets, swapData);
+                swap(marketParams.collateralToken, marketParams.loanToken, collateralToSell, repaidAssets, swapData);
 
             if (collateralToSell > spent) {
                 TokenLib.forceApproveMax(marketParams.collateralToken, BLUE);
@@ -239,8 +250,9 @@ contract ZeroExLeverageBundlesV1 is
                 bytes memory swapData
             ) = abi.decode(operationData, (MarketParams, uint256, uint256, uint256, bytes));
 
+            IMorpho(BLUE).withdrawCollateral(marketParams, collateral, initiator, address(this));
             (uint256 spent, uint256 received) =
-                withdrawAndSwapCollateral(marketParams, collateral, maxCollateralIn, minLoanOut, swapData);
+                swap(marketParams.collateralToken, marketParams.loanToken, maxCollateralIn, minLoanOut, swapData);
 
             if (collateral > spent) {
                 SafeTransferLib.safeTransfer(marketParams.collateralToken, initiator, collateral - spent);
@@ -268,29 +280,6 @@ contract ZeroExLeverageBundlesV1 is
     }
 
     /// INTERNAL ///
-
-    function repayWithCallback(
-        MarketParams memory marketParams,
-        uint256 assets,
-        uint256 shares,
-        bytes4 selector,
-        bytes memory operationData
-    ) internal {
-        bytes memory repayData = abi.encode(selector, operationData);
-        // forge-lint: disable-next-item(reentrancy-no-eth) The entrypoint lock remains active through the callback.
-        IMorpho(BLUE).repay(marketParams, assets, shares, msg.sender, repayData);
-    }
-
-    function withdrawAndSwapCollateral(
-        MarketParams memory marketParams,
-        uint256 collateral,
-        uint256 maxCollateralIn,
-        uint256 minLoanOut,
-        bytes memory swapData
-    ) internal returns (uint256 spent, uint256 received) {
-        IMorpho(BLUE).withdrawCollateral(marketParams, collateral, initiator, address(this));
-        return swap(marketParams.collateralToken, marketParams.loanToken, maxCollateralIn, minLoanOut, swapData);
-    }
 
     /// @dev All touched markets' loan token must be loanToken, such that all penalties are paid in that same token.
     function executePublicAllocations(address loanToken, PublicAllocations[] memory reallocations) internal {
