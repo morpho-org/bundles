@@ -93,7 +93,7 @@ contract ZeroExLeverageBundlesV1 is
         address wrappedNative
     ) external payable nonReentrant {
         require(block.timestamp <= deadline, DeadlinePassed());
-        require(minCollateralToBuy != 0, ZeroCollateralToBuy());
+        require(minCollateralToBuy != 0, ZeroMinCollateralToBuy());
         require(maxBorrowAssets > 0 || reallocations.length == 0, InconsistentBorrowInput());
         require(penaltyAssets == totalPenaltyAssets(reallocations), InconsistentPenaltyAssets());
         if (msg.value > 0) {

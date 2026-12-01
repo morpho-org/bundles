@@ -16,7 +16,7 @@ interface IZeroExLeverageBundlesV1 {
     error LtvExceeded();
     error Reentrancy();
     error UnauthorizedCallback();
-    error ZeroCollateralToBuy();
+    error ZeroMinCollateralToBuy();
 
     /// STORAGE GETTERS ///
     function BLUE() external view returns (address);

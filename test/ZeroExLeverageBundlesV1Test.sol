@@ -117,8 +117,8 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         assertNoResiduals();
     }
 
-    function testLeverRejectsZeroCollateralToBuy() public {
-        vm.expectRevert(IZeroExLeverageBundlesV1.ZeroCollateralToBuy.selector);
+    function testLeverRejectsZeroMinCollateralToBuy() public {
+        vm.expectRevert(IZeroExLeverageBundlesV1.ZeroMinCollateralToBuy.selector);
         vm.prank(user);
         bundle.zeroExLeverageBundlesV1Lever(
             marketParams, 0, 0, 0, 1e18, "", type(uint256).max, noReallocations(), 0, block.timestamp, address(0)
