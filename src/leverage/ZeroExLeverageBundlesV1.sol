@@ -28,6 +28,7 @@ import {IWNative} from "../libraries/interfaces/IWNative.sol";
 /// @dev This contract is not meant to hold token balances between transactions: there is no guarantee about how such balances are used.
 /// @dev swapData is forwarded as-is to the AllowanceHolder. As slippage protection, every entrypoint reverts if the swap spends more than its input cap or receives less than its output floor.
 /// @dev The quote type is not enforced. swapData is expected to encode either a 0x SELL quote with sellAmount set to the input cap and minBuyAmount set to the output floor, or a 0x BUY quote with buyAmount set to the output floor and maxSellAmount set to the input cap.
+/// @dev Users should not rely on the surplus for health checks on Blue. In particular, health checks are performed before the surplus of the swap is used, so a Lever or Delever call can revert even if the position would be healthy once the surplus has repaid debt or been supplied as collateral. Consider tighter slippage bounds to mitigate this error case.
 /// @dev ALLOWANCE_HOLDER is hardcoded to the address of 0x AllowanceHolder on the chains supporting the Cancun hardfork; this contract must not be deployed on a chain where AllowanceHolder is at another address.
 /// @dev Because the swap can make arbitrary calls, all entrypoints remain locked throughout the transaction once this contract is called.
 contract ZeroExLeverageBundlesV1 is
