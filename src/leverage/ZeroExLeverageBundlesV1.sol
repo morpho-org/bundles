@@ -103,8 +103,6 @@ contract ZeroExLeverageBundlesV1 is
         if (loanAssets > 0) {
             SafeTransferLib.safeTransferFrom(marketParams.loanToken, msg.sender, address(this), loanAssets);
         }
-        TokenLib.forceApproveMax(marketParams.collateralToken, BLUE);
-        TokenLib.forceApproveMax(marketParams.loanToken, BLUE);
 
         bytes memory leverData = abi.encode(
             marketParams, minReceived, maxBorrowAssets, loanAssets + maxBorrowAssets - penaltyAssets, swapData
@@ -113,10 +111,12 @@ contract ZeroExLeverageBundlesV1 is
         uint256 collateralToSupply = collateralAssets + minReceived;
         if (penaltyAssets > loanAssets) {
             bytes memory flashLoanData = abi.encode(marketParams, collateralToSupply, reallocations, leverData);
+            TokenLib.forceApproveMax(marketParams.loanToken, BLUE);
             // forge-lint: disable-next-item(reentrancy-no-eth) The entrypoint lock remains active through the callback.
             IMorpho(BLUE).flashLoan(marketParams.loanToken, penaltyAssets - loanAssets, flashLoanData);
         } else {
             executePublicAllocations(marketParams.loanToken, reallocations);
+            TokenLib.forceApproveMax(marketParams.collateralToken, BLUE);
             // forge-lint: disable-next-item(reentrancy-no-eth) The entrypoint lock remains active through the callback.
             IMorpho(BLUE).supplyCollateral(marketParams, collateralToSupply, msg.sender, leverData);
         }
@@ -236,6 +236,7 @@ contract ZeroExLeverageBundlesV1 is
         ) = abi.decode(flashLoanData, (MarketParams, uint256, PublicAllocations[], bytes));
 
         executePublicAllocations(marketParams.loanToken, reallocations);
+        TokenLib.forceApproveMax(marketParams.collateralToken, BLUE);
         IMorpho(BLUE).supplyCollateral(marketParams, collateralToSupply, initiator, leverData);
     }
 
@@ -258,6 +259,7 @@ contract ZeroExLeverageBundlesV1 is
 
         repaySurplus(marketParams, maxSwapIn - spent);
         if (received > minReceived) {
+            TokenLib.forceApproveMax(marketParams.collateralToken, BLUE);
             IMorpho(BLUE).supplyCollateral(marketParams, received - minReceived, initiator, "");
         }
     }
@@ -337,9 +339,13 @@ contract ZeroExLeverageBundlesV1 is
             uint256 debt = borrowShares.toAssetsUp(market.totalBorrowAssets, market.totalBorrowShares);
 
             if (surplus < debt) {
+                TokenLib.forceApproveMax(marketParams.loanToken, BLUE);
                 IMorpho(BLUE).repay(marketParams, surplus, 0, initiator, "");
             } else {
-                if (borrowShares > 0) IMorpho(BLUE).repay(marketParams, 0, borrowShares, initiator, "");
+                if (borrowShares > 0) {
+                    TokenLib.forceApproveMax(marketParams.loanToken, BLUE);
+                    IMorpho(BLUE).repay(marketParams, 0, borrowShares, initiator, "");
+                }
                 SafeTransferLib.safeTransfer(marketParams.loanToken, initiator, surplus - debt);
             }
         }
