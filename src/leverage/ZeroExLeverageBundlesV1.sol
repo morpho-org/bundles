@@ -56,7 +56,10 @@ contract ZeroExLeverageBundlesV1 is
     /// ENTRYPOINTS ///
 
     /// @dev Pulls collateralAssets and loanAssets from msg.sender, executes the public reallocations and supplies collateralAssets + minCollateralToBuy for msg.sender; in Blue's callback, borrows at most maxBorrowAssets and buys at least minCollateralToBuy through 0x.
-    /// @dev The input cap is loanAssets + maxBorrowAssets - penaltyAssets; the output floor is minCollateralToBuy.
+    /// @dev The quote type is not enforced: loanAssets + maxBorrowAssets - penaltyAssets and minCollateralToBuy are expected to be the quote's input cap and output floor.
+    /// @dev To buy a chosen amount of collateral, swapData is expected to be a 0x BUY quote with buyAmount = minCollateralToBuy and maxSellAmount = loanAssets + maxBorrowAssets - penaltyAssets.
+    /// @dev To sell a chosen amount of loan assets, swapData is expected to be a 0x SELL quote with sellAmount = loanAssets + maxBorrowAssets - penaltyAssets and minBuyAmount = minCollateralToBuy.
+    /// @dev As slippage protection, the call reverts if the swap would spend more than loanAssets + maxBorrowAssets - penaltyAssets or buy less than minCollateralToBuy.
     /// @dev penaltyAssets must be the aggregate penalty of the reallocations, so that it can be verified from the calldata.
     /// @dev penaltyAssets is paid to the public allocator upfront from loanAssets. If penaltyAssets > loanAssets, the difference is flash loaned and repaid from maxBorrowAssets.
     /// @dev reallocations must be empty when maxBorrowAssets is zero.
@@ -124,7 +127,10 @@ contract ZeroExLeverageBundlesV1 is
     }
 
     /// @dev Repays minRepayAssets of msg.sender's debt; in Blue's callback, withdraws maxCollateralToSell and sells at most that amount through 0x for at least minRepayAssets.
-    /// @dev The input cap is maxCollateralToSell; the output floor is minRepayAssets.
+    /// @dev The quote type is not enforced: maxCollateralToSell and minRepayAssets are expected to be the quote's input cap and output floor.
+    /// @dev To sell a chosen amount of collateral, swapData is expected to be a 0x SELL quote with sellAmount = maxCollateralToSell and minBuyAmount = minRepayAssets.
+    /// @dev To buy a chosen amount of loan assets, swapData is expected to be a 0x BUY quote with buyAmount = minRepayAssets and maxSellAmount = maxCollateralToSell.
+    /// @dev As slippage protection, the call reverts if the swap would spend more than maxCollateralToSell or returns less than minRepayAssets.
     /// @dev minRepayAssets must be non-zero and must not exceed msg.sender's debt, or else Blue reverts.
     /// @dev The debt is repaid by assets: to repay all the debt or sell all the collateral, use Close.
     /// @dev Unsold collateral is supplied back; the loan assets received above minRepayAssets repay the remaining debt, and the rest is sent to msg.sender.
@@ -161,7 +167,10 @@ contract ZeroExLeverageBundlesV1 is
     }
 
     /// @dev Repays all of msg.sender's borrow shares; in Blue's callback, withdraws all collateral and swaps at most maxCollateralIn of it through 0x for at least minLoanOut.
-    /// @dev The input cap is maxCollateralIn; the output floor is minLoanOut.
+    /// @dev The quote type is not enforced: maxCollateralIn and minLoanOut are expected to be the quote's input cap and output floor.
+    /// @dev To keep the collateral left after the repay, swapData is expected to be a 0x BUY quote with buyAmount = minLoanOut, and maxSellAmount = maxCollateralIn.
+    /// @dev To exit fully into loan assets, swapData is expected to be a 0x SELL quote with sellAmount = maxCollateralIn = msg.sender's collateral and minBuyAmount = minLoanOut.
+    /// @dev As slippage protection, the call reverts if the swap would spend more than maxCollateralIn or returns less than minLoanOut.
     /// @dev Use the debt plus a buffer for the interest accrued until execution as minLoanOut, to avoid the repayment reverting on Blue.
     /// @dev The unsold collateral and the loan assets received above the debt are sent to msg.sender.
     /// @dev Without debt, nothing is repaid: all collateral is still withdrawn and swapped as above, and all the loan assets received are sent to msg.sender.
