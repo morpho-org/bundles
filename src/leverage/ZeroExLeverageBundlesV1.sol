@@ -189,8 +189,9 @@ contract ZeroExLeverageBundlesV1 is
         require(block.timestamp <= deadline, DeadlinePassed());
 
         Position memory position = IMorpho(BLUE).position(marketParams.id(), msg.sender);
-        bytes memory closeData = abi.encode(marketParams, position.collateral, maxCollateralIn, minLoanOut, swapData);
         if (position.borrowShares > 0) {
+            bytes memory closeData =
+                abi.encode(marketParams, position.collateral, maxCollateralIn, minLoanOut, swapData);
             TokenLib.forceApproveMax(marketParams.loanToken, BLUE);
             // forge-lint: disable-next-item(reentrancy-no-eth) The entrypoint lock remains active through the callback.
             IMorpho(BLUE)
@@ -202,7 +203,7 @@ contract ZeroExLeverageBundlesV1 is
                     abi.encode(this.zeroExLeverageBundlesV1Close.selector, closeData)
                 );
         } else {
-            executeClose(0, closeData);
+            executeClose(0, marketParams, position.collateral, maxCollateralIn, minLoanOut, swapData);
         }
     }
 
@@ -211,7 +212,14 @@ contract ZeroExLeverageBundlesV1 is
     function onMorphoSupplyCollateral(uint256, bytes calldata data) external {
         require(msg.sender == BLUE, UnauthorizedCallback());
 
-        executeLever(data);
+        (
+            MarketParams memory marketParams,
+            uint256 minCollateralToBuy,
+            uint256 maxBorrowAssets,
+            uint256 maxSwapIn,
+            bytes memory swapData
+        ) = abi.decode(data, (MarketParams, uint256, uint256, uint256, bytes));
+        executeLever(marketParams, minCollateralToBuy, maxBorrowAssets, maxSwapIn, swapData);
     }
 
     function onMorphoRepay(uint256 assets, bytes calldata data) external {
@@ -219,9 +227,18 @@ contract ZeroExLeverageBundlesV1 is
 
         (bytes4 selector, bytes memory operationData) = abi.decode(data, (bytes4, bytes));
         if (selector == this.zeroExLeverageBundlesV1Delever.selector) {
-            executeDelever(assets, operationData);
+            (MarketParams memory marketParams, uint256 maxCollateralToSell, bytes memory swapData) =
+                abi.decode(operationData, (MarketParams, uint256, bytes));
+            executeDelever(assets, marketParams, maxCollateralToSell, swapData);
         } else if (selector == this.zeroExLeverageBundlesV1Close.selector) {
-            executeClose(assets, operationData);
+            (
+                MarketParams memory marketParams,
+                uint256 collateral,
+                uint256 maxCollateralIn,
+                uint256 minLoanOut,
+                bytes memory swapData
+            ) = abi.decode(operationData, (MarketParams, uint256, uint256, uint256, bytes));
+            executeClose(assets, marketParams, collateral, maxCollateralIn, minLoanOut, swapData);
         } else {
             revert UnauthorizedCallback();
         }
@@ -245,16 +262,16 @@ contract ZeroExLeverageBundlesV1 is
 
     /// @dev maxSwapIn is loanAssets + maxBorrowAssets - penaltyAssets.
     /// @dev The flash-loaned amount, if any, is repaid by leaving unspent borrowed assets in this contract.
-    function executeLever(bytes calldata leverData) internal {
-        (
-            MarketParams memory marketParams,
-            uint256 minCollateralToBuy,
-            uint256 maxBorrowAssets,
-            uint256 maxSwapIn,
-            bytes memory swapData
-        ) = abi.decode(leverData, (MarketParams, uint256, uint256, uint256, bytes));
-
-        if (maxBorrowAssets > 0) IMorpho(BLUE).borrow(marketParams, maxBorrowAssets, 0, initiator, address(this));
+    function executeLever(
+        MarketParams memory marketParams,
+        uint256 minCollateralToBuy,
+        uint256 maxBorrowAssets,
+        uint256 maxSwapIn,
+        bytes memory swapData
+    ) internal {
+        if (maxBorrowAssets > 0) {
+            IMorpho(BLUE).borrow(marketParams, maxBorrowAssets, 0, initiator, address(this));
+        }
         (uint256 spent, uint256 received) =
             swap(marketParams.loanToken, marketParams.collateralToken, maxSwapIn, minCollateralToBuy, swapData);
 
@@ -308,10 +325,12 @@ contract ZeroExLeverageBundlesV1 is
         return penaltyAssets;
     }
 
-    function executeDelever(uint256 assets, bytes memory operationData) internal {
-        (MarketParams memory marketParams, uint256 maxCollateralToSell, bytes memory swapData) =
-            abi.decode(operationData, (MarketParams, uint256, bytes));
-
+    function executeDelever(
+        uint256 assets,
+        MarketParams memory marketParams,
+        uint256 maxCollateralToSell,
+        bytes memory swapData
+    ) internal {
         IMorpho(BLUE).withdrawCollateral(marketParams, maxCollateralToSell, initiator, address(this));
         (uint256 spent, uint256 received) =
             swap(marketParams.collateralToken, marketParams.loanToken, maxCollateralToSell, assets, swapData);
@@ -345,15 +364,14 @@ contract ZeroExLeverageBundlesV1 is
         }
     }
 
-    function executeClose(uint256 assets, bytes memory operationData) internal {
-        (
-            MarketParams memory marketParams,
-            uint256 collateral,
-            uint256 maxCollateralIn,
-            uint256 minLoanOut,
-            bytes memory swapData
-        ) = abi.decode(operationData, (MarketParams, uint256, uint256, uint256, bytes));
-
+    function executeClose(
+        uint256 assets,
+        MarketParams memory marketParams,
+        uint256 collateral,
+        uint256 maxCollateralIn,
+        uint256 minLoanOut,
+        bytes memory swapData
+    ) internal {
         // forge-lint: disable-next-line(reentrancy-no-eth) The helper is only called from locked entrypoints.
         IMorpho(BLUE).withdrawCollateral(marketParams, collateral, initiator, address(this));
         (uint256 spent, uint256 received) =
