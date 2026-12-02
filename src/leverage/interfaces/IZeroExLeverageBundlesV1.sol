@@ -28,7 +28,7 @@ interface IZeroExLeverageBundlesV1 {
         MarketParams memory marketParams,
         uint256 collateralAssets,
         uint256 loanAssets,
-        uint256 minCollateralToBuy,
+        uint256 minReceived,
         uint256 maxBorrowAssets,
         bytes calldata swapData,
         uint256 maxLtv,
@@ -40,8 +40,8 @@ interface IZeroExLeverageBundlesV1 {
 
     function zeroExLeverageBundlesV1Delever(
         MarketParams memory marketParams,
-        uint256 maxCollateralToSell,
-        uint256 minRepayAssets,
+        uint256 maxSpent,
+        uint256 minReceived,
         bytes calldata swapData,
         uint256 maxLtv,
         uint256 deadline
@@ -49,8 +49,8 @@ interface IZeroExLeverageBundlesV1 {
 
     function zeroExLeverageBundlesV1Close(
         MarketParams memory marketParams,
-        uint256 maxCollateralIn,
-        uint256 minLoanOut,
+        uint256 maxSpent,
+        uint256 minReceived,
         bytes calldata swapData,
         uint256 deadline
     ) external;
