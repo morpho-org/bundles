@@ -28,7 +28,7 @@ interface IZeroExLeverageBundlesV1 {
         MarketParams memory marketParams,
         uint256 collateralAssets,
         uint256 loanAssets,
-        uint256 minCollateralToBuy,
+        uint256 minReceived,
         uint256 maxBorrowAssets,
         bytes calldata swapData,
         uint256 maxLtv,

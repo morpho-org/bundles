@@ -56,17 +56,17 @@ contract ZeroExLeverageBundlesV1 is
 
     /// ENTRYPOINT ///
 
-    /// @dev Pulls collateralAssets and loanAssets from msg.sender, executes the public reallocations and supplies collateralAssets + minCollateralToBuy for msg.sender; in Blue's callback, borrows at most maxBorrowAssets and buys at least minCollateralToBuy through 0x.
+    /// @dev Pulls collateralAssets and loanAssets from msg.sender, executes the public reallocations and supplies collateralAssets + minReceived for msg.sender; in Blue's callback, borrows at most maxBorrowAssets and buys at least minReceived through 0x.
     /// @dev penaltyAssets must be the aggregate penalty of the reallocations, so that it can be verified from the calldata.
     /// @dev penaltyAssets is paid to the public allocator upfront from loanAssets. If penaltyAssets > loanAssets, the difference is flash loaned and repaid from maxBorrowAssets.
     /// @dev reallocations must be empty when maxBorrowAssets is zero.
     /// @dev All public reallocations execute unconditionally.
-    /// @dev The quote type is not enforced: loanAssets + maxBorrowAssets - penaltyAssets and minCollateralToBuy are expected to be the quote's input cap and output floor.
-    /// @dev To buy a chosen amount of collateral, swapData is expected to be a 0x BUY quote with buyAmount = minCollateralToBuy and maxSellAmount = loanAssets + maxBorrowAssets - penaltyAssets.
-    /// @dev To sell a chosen amount of loan assets, swapData is expected to be a 0x SELL quote with sellAmount = loanAssets + maxBorrowAssets - penaltyAssets and minBuyAmount = minCollateralToBuy.
-    /// @dev As slippage protection, the call reverts if the swap would spend more than loanAssets + maxBorrowAssets - penaltyAssets or buy less than minCollateralToBuy.
-    /// @dev The surplus of loan assets repays msg.sender's debt and the rest is sent to msg.sender; the collateral bought above minCollateralToBuy is supplied for msg.sender.
-    /// @dev With maxBorrowAssets > 0, the msg.sender must be healthy on Blue with maxBorrowAssets borrowed and collateralAssets + minCollateralToBuy supplied, or else Blue reverts: the health check is performed before the surplus repays debt or is supplied as collateral.
+    /// @dev The quote type is not enforced: loanAssets + maxBorrowAssets - penaltyAssets and minReceived are expected to be the quote's input cap and output floor.
+    /// @dev To buy a chosen amount of collateral, swapData is expected to be a 0x BUY quote with buyAmount = minReceived and maxSellAmount = loanAssets + maxBorrowAssets - penaltyAssets.
+    /// @dev To sell a chosen amount of loan assets, swapData is expected to be a 0x SELL quote with sellAmount = loanAssets + maxBorrowAssets - penaltyAssets and minBuyAmount = minReceived.
+    /// @dev As slippage protection, the call reverts if the swap would spend more than loanAssets + maxBorrowAssets - penaltyAssets or buy less than minReceived.
+    /// @dev The surplus of loan assets repays msg.sender's debt and the rest is sent to msg.sender; the collateral bought above minReceived is supplied for msg.sender.
+    /// @dev With maxBorrowAssets > 0, the msg.sender must be healthy on Blue with maxBorrowAssets borrowed and collateralAssets + minReceived supplied, or else Blue reverts: the health check is performed before the surplus repays debt or is supplied as collateral.
     /// @dev The msg.sender must have approved this contract for collateralAssets and loanAssets, and authorized it on Blue when maxBorrowAssets > 0.
     /// @dev When msg.value is non-zero, it is wrapped using wrappedNative and transferred to msg.sender before the regular ERC20 pulls.
     /// @dev Native tokens may be combined with an existing wrappedNative balance and are not required to match any individual transfer amount.
@@ -76,7 +76,7 @@ contract ZeroExLeverageBundlesV1 is
         MarketParams memory marketParams,
         uint256 collateralAssets,
         uint256 loanAssets,
-        uint256 minCollateralToBuy,
+        uint256 minReceived,
         uint256 maxBorrowAssets,
         bytes calldata swapData,
         uint256 maxLtv,
@@ -89,7 +89,7 @@ contract ZeroExLeverageBundlesV1 is
         initiator = msg.sender;
 
         require(block.timestamp <= deadline, DeadlinePassed());
-        require(minCollateralToBuy != 0, ZeroMinCollateralToBuy());
+        require(minReceived != 0, ZeroMinCollateralToBuy());
         require(maxBorrowAssets > 0 || reallocations.length == 0, InconsistentBorrowInput());
         require(penaltyAssets == totalPenaltyAssets(reallocations), InconsistentPenaltyAssets());
         if (msg.value > 0) {
@@ -108,10 +108,10 @@ contract ZeroExLeverageBundlesV1 is
         TokenLib.forceApproveMax(marketParams.loanToken, BLUE);
 
         bytes memory leverData = abi.encode(
-            marketParams, minCollateralToBuy, maxBorrowAssets, loanAssets + maxBorrowAssets - penaltyAssets, swapData
+            marketParams, minReceived, maxBorrowAssets, loanAssets + maxBorrowAssets - penaltyAssets, swapData
         );
 
-        uint256 collateralToSupply = collateralAssets + minCollateralToBuy;
+        uint256 collateralToSupply = collateralAssets + minReceived;
         if (penaltyAssets > loanAssets) {
             bytes memory flashLoanData = abi.encode(marketParams, collateralToSupply, reallocations, leverData);
             // forge-lint: disable-next-item(reentrancy-no-eth) The entrypoint lock remains active through the callback.
@@ -196,12 +196,12 @@ contract ZeroExLeverageBundlesV1 is
 
         (
             MarketParams memory marketParams,
-            uint256 minCollateralToBuy,
+            uint256 minReceived,
             uint256 maxBorrowAssets,
             uint256 maxSwapIn,
             bytes memory swapData
         ) = abi.decode(leverData, (MarketParams, uint256, uint256, uint256, bytes));
-        executeLever(marketParams, minCollateralToBuy, maxBorrowAssets, maxSwapIn, swapData);
+        executeLever(marketParams, minReceived, maxBorrowAssets, maxSwapIn, swapData);
     }
 
     function onMorphoRepay(uint256 repaidAssets, bytes calldata repayData) external {
@@ -246,7 +246,7 @@ contract ZeroExLeverageBundlesV1 is
     /// @dev The flash-loaned amount, if any, is repaid by leaving unspent borrowed assets in this contract.
     function executeLever(
         MarketParams memory marketParams,
-        uint256 minCollateralToBuy,
+        uint256 minReceived,
         uint256 maxBorrowAssets,
         uint256 maxSwapIn,
         bytes memory swapData
@@ -255,11 +255,11 @@ contract ZeroExLeverageBundlesV1 is
             IMorpho(BLUE).borrow(marketParams, maxBorrowAssets, 0, initiator, address(this));
         }
         (uint256 spent, uint256 received) =
-            swap(marketParams.loanToken, marketParams.collateralToken, maxSwapIn, minCollateralToBuy, swapData);
+            swap(marketParams.loanToken, marketParams.collateralToken, maxSwapIn, minReceived, swapData);
 
         repaySurplus(marketParams, maxSwapIn - spent);
-        if (received > minCollateralToBuy) {
-            IMorpho(BLUE).supplyCollateral(marketParams, received - minCollateralToBuy, initiator, "");
+        if (received > minReceived) {
+            IMorpho(BLUE).supplyCollateral(marketParams, received - minReceived, initiator, "");
         }
     }
 
