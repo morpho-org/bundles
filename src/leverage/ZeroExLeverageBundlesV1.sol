@@ -278,6 +278,7 @@ contract ZeroExLeverageBundlesV1 is
 
         repaySurplus(marketParams, maxSwapIn - spent);
         if (received > minCollateralToBuy) {
+            TokenLib.forceApproveMax(marketParams.collateralToken, BLUE);
             IMorpho(BLUE).supplyCollateral(marketParams, received - minCollateralToBuy, initiator, "");
         }
     }

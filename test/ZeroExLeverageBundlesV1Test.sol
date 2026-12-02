@@ -312,6 +312,11 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         bytes memory swapData =
             buildExactInSwapData(address(loanToken), address(collateralToken), maxBorrowAssets, minCollateralToBuy);
 
+        vm.expectCall(
+            address(collateralToken),
+            abi.encodeWithSelector(ITestToken.allowance.selector, address(bundle), address(morpho)),
+            2
+        );
         vm.prank(user);
         bundle.zeroExLeverageBundlesV1Lever(
             marketParams,
