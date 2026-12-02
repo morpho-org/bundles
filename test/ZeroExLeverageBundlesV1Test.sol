@@ -568,7 +568,10 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         bytes memory swapData =
             buildExactInSwapData(address(collateralToken), address(loanToken), position.collateral, 1);
 
-        vm.expectRevert();
+        string memory expectedError = vm.envOr("TOKEN_TYPE", uint256(0)) == 1
+            ? BlueErrorsLib.TRANSFER_FROM_RETURNED_FALSE
+            : BlueErrorsLib.TRANSFER_FROM_REVERTED;
+        vm.expectRevert(bytes(expectedError));
         vm.prank(user);
         bundle.zeroExLeverageBundlesV1Close(marketParams, type(uint256).max, 1, swapData, block.timestamp);
         assertNoResiduals();
@@ -680,6 +683,10 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
     }
 
     function testSettlerReentryIsBlocked() public {
+        this.leverAndCloseInSameTransaction();
+    }
+
+    function leverAndCloseInSameTransaction() external {
         uint256 collateralAssets = 10e18;
         uint256 minCollateralToBuy = 10e18;
         uint256 maxBorrowAssets = 12e18;
@@ -723,6 +730,13 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         assertFalse(settler.reentrySucceeded());
         assertEq(_revertSelector(settler.reentryReturnData()), IZeroExLeverageBundlesV1.Reentrancy.selector);
         assertNoResiduals();
+
+        vm.prank(user);
+        try bundle.zeroExLeverageBundlesV1Close(marketParams, 0, 0, "", block.timestamp) {
+            revert("second call did not revert");
+        } catch (bytes memory returnData) {
+            assertEq(returnData, abi.encodeWithSelector(IZeroExLeverageBundlesV1.Reentrancy.selector));
+        }
     }
 
     function testAllEntrypointsRejectExpiredDeadline() public {
@@ -761,7 +775,7 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
     }
 
     function testRepayCallbackRejectsUnknownSelector() public {
-        bytes memory callbackData = abi.encode(bytes4(0xdeadbeef), user, bytes(""));
+        bytes memory callbackData = abi.encode(bytes4(0xdeadbeef), bytes(""));
 
         vm.expectRevert(IZeroExLeverageBundlesV1.UnauthorizedCallback.selector);
         vm.prank(address(morpho));
@@ -1322,25 +1336,15 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
     }
 
     function openPosition() internal returns (uint256 debt) {
-        uint256 collateralAssets = 10e18;
-        uint256 minCollateralToBuy = 10e18;
-        fundUser(address(bundle), collateralAssets);
-        bytes memory swapData = buildSwapData(address(loanToken), address(collateralToken), 12e18, minCollateralToBuy);
+        uint256 collateralAssets = 20e18;
+        deal(address(collateralToken), user, collateralAssets);
 
-        vm.prank(user);
-        bundle.zeroExLeverageBundlesV1Lever(
-            marketParams,
-            collateralAssets,
-            0,
-            minCollateralToBuy,
-            12e18,
-            swapData,
-            type(uint256).max,
-            noReallocations(),
-            0,
-            vm.getBlockTimestamp(),
-            address(0)
-        );
+        vm.startPrank(user);
+        safeApprove(collateralToken, address(morpho), collateralAssets);
+        morpho.supplyCollateral(marketParams, collateralAssets, user, "");
+        morpho.borrow(marketParams, 10e18, 0, user, address(this));
+        morpho.setAuthorization(address(bundle), true);
+        vm.stopPrank();
         Position memory position = morpho.position(marketParams.id(), user);
         debt = _debt(position, morpho.market(marketParams.id()));
     }
