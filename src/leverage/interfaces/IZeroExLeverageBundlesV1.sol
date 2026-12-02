@@ -9,14 +9,14 @@ interface IZeroExLeverageBundlesV1 {
     /// ERRORS ///
     error DeadlinePassed();
     error ExcessiveInput();
-    error InconsistentBorrowInput();
+    error ExcessiveLoanAssets();
     error InconsistentPenaltyAssets();
     error InconsistentTokens();
     error InsufficientOutput();
     error LtvExceeded();
     error Reentrancy();
     error UnauthorizedCallback();
-    error ZeroMinCollateralToBuy();
+    error ZeroMinReceived();
 
     /// STORAGE GETTERS ///
     function BLUE() external view returns (address);
@@ -28,8 +28,8 @@ interface IZeroExLeverageBundlesV1 {
         MarketParams memory marketParams,
         uint256 collateralAssets,
         uint256 loanAssets,
-        uint256 minCollateralToBuy,
-        uint256 maxBorrowAssets,
+        uint256 maxSpent,
+        uint256 minReceived,
         bytes calldata swapData,
         uint256 maxLtv,
         PublicAllocations[] calldata reallocations,

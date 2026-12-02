@@ -62,19 +62,18 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
 
     function testLeverExactOutput() public {
         uint256 collateralAssets = 10e18;
-        uint256 minCollateralToBuy = 10e18;
-        uint256 maxBorrowAssets = 12e18;
+        uint256 minReceived = 10e18;
+        uint256 maxSpent = 12e18;
         fundUser(address(bundle), collateralAssets);
-        bytes memory swapData =
-            buildSwapData(address(loanToken), address(collateralToken), maxBorrowAssets, minCollateralToBuy);
+        bytes memory swapData = buildSwapData(address(loanToken), address(collateralToken), maxSpent, minReceived);
 
         vm.prank(user);
         bundle.zeroExLeverageBundlesV1Lever(
             marketParams,
             collateralAssets,
             0,
-            minCollateralToBuy,
-            maxBorrowAssets,
+            maxSpent,
+            minReceived,
             swapData,
             type(uint256).max,
             noReallocations(),
@@ -84,20 +83,69 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         );
 
         Position memory position = morpho.position(marketParams.id(), user);
-        assertEq(position.collateral, collateralAssets + minCollateralToBuy);
-        assertEq(_debt(position, morpho.market(marketParams.id())), minCollateralToBuy);
+        assertEq(position.collateral, collateralAssets + minReceived);
+        assertEq(_debt(position, morpho.market(marketParams.id())), minReceived);
+        assertNoResiduals();
+    }
+
+    function testLeverInfersBorrowAssetsFromMaxSpent() public {
+        uint256 collateralAssets = 5e18;
+        uint256 minReceived = 10e18;
+        uint256 maxSpent = 10e18;
+        fundUser(address(bundle), collateralAssets);
+        bytes memory swapData = buildSwapData(address(loanToken), address(collateralToken), maxSpent, minReceived);
+
+        vm.prank(user);
+        bundle.zeroExLeverageBundlesV1Lever(
+            marketParams,
+            collateralAssets,
+            0,
+            maxSpent,
+            minReceived,
+            swapData,
+            type(uint256).max,
+            noReallocations(),
+            0,
+            block.timestamp,
+            address(0)
+        );
+
+        Position memory position = morpho.position(marketParams.id(), user);
+        assertEq(position.collateral, collateralAssets + minReceived);
+        assertEq(_debt(position, morpho.market(marketParams.id())), minReceived);
+        assertNoResiduals();
+    }
+
+    function testLeverRejectsExcessiveLoanAssets() public {
+        uint256 loanAssets = 2e18;
+        fundUserWithLoanAssets(loanAssets);
+
+        vm.expectRevert(IZeroExLeverageBundlesV1.ExcessiveLoanAssets.selector);
+        vm.prank(user);
+        bundle.zeroExLeverageBundlesV1Lever(
+            marketParams,
+            0,
+            loanAssets,
+            loanAssets - 1,
+            1,
+            "",
+            type(uint256).max,
+            noReallocations(),
+            0,
+            block.timestamp,
+            address(0)
+        );
         assertNoResiduals();
     }
 
     function testOutputSentElsewhereReverts() public {
         uint256 collateralAssets = 10e18;
-        uint256 minCollateralToBuy = 10e18;
-        uint256 maxBorrowAssets = 12e18;
+        uint256 minReceived = 10e18;
+        uint256 maxSpent = 12e18;
         fundUser(address(bundle), collateralAssets);
         settler.setExactOutput(true);
-        bytes memory swapData = _buildSwapDataTo(
-            address(loanToken), address(collateralToken), maxBorrowAssets, minCollateralToBuy, address(0xbeef)
-        );
+        bytes memory swapData =
+            _buildSwapDataTo(address(loanToken), address(collateralToken), maxSpent, minReceived, address(0xbeef));
 
         vm.expectRevert(IZeroExLeverageBundlesV1.InsufficientOutput.selector);
         vm.prank(user);
@@ -105,8 +153,8 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
             marketParams,
             collateralAssets,
             0,
-            minCollateralToBuy,
-            maxBorrowAssets,
+            maxSpent,
+            minReceived,
             swapData,
             type(uint256).max,
             noReallocations(),
@@ -117,20 +165,20 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         assertNoResiduals();
     }
 
-    function testLeverRejectsZeroMinCollateralToBuy() public {
-        vm.expectRevert(IZeroExLeverageBundlesV1.ZeroMinCollateralToBuy.selector);
+    function testLeverRejectsZeroMinReceived() public {
+        vm.expectRevert(IZeroExLeverageBundlesV1.ZeroMinReceived.selector);
         vm.prank(user);
         bundle.zeroExLeverageBundlesV1Lever(
-            marketParams, 0, 0, 0, 1e18, "", type(uint256).max, noReallocations(), 0, block.timestamp, address(0)
+            marketParams, 0, 0, 1e18, 0, "", type(uint256).max, noReallocations(), 0, block.timestamp, address(0)
         );
         assertNoResiduals();
     }
 
     function testLeverEnforcesMaxLtv() public {
         uint256 collateralAssets = 10e18;
-        uint256 minCollateralToBuy = 10e18;
+        uint256 minReceived = 10e18;
         fundUser(address(bundle), collateralAssets);
-        bytes memory swapData = buildSwapData(address(loanToken), address(collateralToken), 12e18, minCollateralToBuy);
+        bytes memory swapData = buildSwapData(address(loanToken), address(collateralToken), 12e18, minReceived);
 
         vm.expectRevert(IZeroExLeverageBundlesV1.LtvExceeded.selector);
         vm.prank(user);
@@ -138,8 +186,8 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
             marketParams,
             collateralAssets,
             0,
-            minCollateralToBuy,
             12e18,
+            minReceived,
             swapData,
             0.49e18,
             noReallocations(),
@@ -154,8 +202,8 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
             marketParams,
             collateralAssets,
             0,
-            minCollateralToBuy,
             12e18,
+            minReceived,
             swapData,
             0.51e18,
             noReallocations(),
@@ -168,20 +216,19 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
 
     function testLeverFromLoanAssetsExactOutput() public {
         uint256 loanAssets = 10e18;
-        uint256 minCollateralToBuy = 20e18;
-        uint256 maxBorrowAssets = 12e18;
+        uint256 minReceived = 20e18;
+        uint256 borrowAssets = 12e18;
         fundUserWithLoanAssets(loanAssets);
-        bytes memory swapData = buildSwapData(
-            address(loanToken), address(collateralToken), loanAssets + maxBorrowAssets, minCollateralToBuy
-        );
+        bytes memory swapData =
+            buildSwapData(address(loanToken), address(collateralToken), loanAssets + borrowAssets, minReceived);
 
         vm.prank(user);
         bundle.zeroExLeverageBundlesV1Lever(
             marketParams,
             0,
             loanAssets,
-            minCollateralToBuy,
-            maxBorrowAssets,
+            loanAssets + borrowAssets,
+            minReceived,
             swapData,
             type(uint256).max,
             noReallocations(),
@@ -191,8 +238,8 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         );
 
         Position memory position = morpho.position(marketParams.id(), user);
-        assertEq(position.collateral, minCollateralToBuy);
-        assertEq(_debt(position, morpho.market(marketParams.id())), minCollateralToBuy - loanAssets);
+        assertEq(position.collateral, minReceived);
+        assertEq(_debt(position, morpho.market(marketParams.id())), minReceived - loanAssets);
         assertEq(loanToken.balanceOf(user), 0);
         assertNoResiduals();
     }
@@ -200,19 +247,18 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
     function testLeverWithoutBorrow() public {
         uint256 collateralAssets = 5e18;
         uint256 loanAssets = 12e18;
-        uint256 minCollateralToBuy = 10e18;
+        uint256 minReceived = 10e18;
         fundUser(address(bundle), collateralAssets);
         fundUserWithLoanAssets(loanAssets);
-        bytes memory swapData =
-            buildSwapData(address(loanToken), address(collateralToken), loanAssets, minCollateralToBuy);
+        bytes memory swapData = buildSwapData(address(loanToken), address(collateralToken), loanAssets, minReceived);
 
         vm.prank(user);
         bundle.zeroExLeverageBundlesV1Lever(
             marketParams,
             collateralAssets,
             loanAssets,
-            minCollateralToBuy,
-            0,
+            loanAssets,
+            minReceived,
             swapData,
             type(uint256).max,
             noReallocations(),
@@ -222,9 +268,9 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         );
 
         Position memory position = morpho.position(marketParams.id(), user);
-        assertEq(position.collateral, collateralAssets + minCollateralToBuy);
+        assertEq(position.collateral, collateralAssets + minReceived);
         assertEq(position.borrowShares, 0);
-        assertEq(loanToken.balanceOf(user), loanAssets - minCollateralToBuy);
+        assertEq(loanToken.balanceOf(user), loanAssets - minReceived);
         assertNoResiduals();
     }
 
@@ -242,18 +288,17 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         vm.warp(vm.getBlockTimestamp() + 30 days);
 
         uint256 loanAssets = 15e18;
-        uint256 minCollateralToBuy = 1e18;
+        uint256 minReceived = 1e18;
         fundUserWithLoanAssets(loanAssets);
-        bytes memory swapData =
-            buildSwapData(address(loanToken), address(collateralToken), loanAssets, minCollateralToBuy);
+        bytes memory swapData = buildSwapData(address(loanToken), address(collateralToken), loanAssets, minReceived);
 
         vm.prank(user);
         bundle.zeroExLeverageBundlesV1Lever(
             marketParams,
             0,
             loanAssets,
-            minCollateralToBuy,
-            0,
+            loanAssets,
+            minReceived,
             swapData,
             type(uint256).max,
             noReallocations(),
@@ -274,21 +319,20 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
     function testLeverFromBothAssets() public {
         uint256 collateralAssets = 5e18;
         uint256 loanAssets = 5e18;
-        uint256 minCollateralToBuy = 15e18;
-        uint256 maxBorrowAssets = 12e18;
+        uint256 minReceived = 15e18;
+        uint256 borrowAssets = 12e18;
         fundUser(address(bundle), collateralAssets);
         fundUserWithLoanAssets(loanAssets);
-        bytes memory swapData = buildSwapData(
-            address(loanToken), address(collateralToken), loanAssets + maxBorrowAssets, minCollateralToBuy
-        );
+        bytes memory swapData =
+            buildSwapData(address(loanToken), address(collateralToken), loanAssets + borrowAssets, minReceived);
 
         vm.prank(user);
         bundle.zeroExLeverageBundlesV1Lever(
             marketParams,
             collateralAssets,
             loanAssets,
-            minCollateralToBuy,
-            maxBorrowAssets,
+            loanAssets + borrowAssets,
+            minReceived,
             swapData,
             type(uint256).max,
             noReallocations(),
@@ -298,27 +342,27 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         );
 
         Position memory position = morpho.position(marketParams.id(), user);
-        assertEq(position.collateral, collateralAssets + minCollateralToBuy);
-        assertEq(_debt(position, morpho.market(marketParams.id())), minCollateralToBuy - loanAssets);
+        assertEq(position.collateral, collateralAssets + minReceived);
+        assertEq(_debt(position, morpho.market(marketParams.id())), minReceived - loanAssets);
         assertNoResiduals();
     }
 
     function testLeverExactInput() public {
         uint256 collateralAssets = 10e18;
-        uint256 minCollateralToBuy = 10e18;
-        uint256 maxBorrowAssets = 10e18;
+        uint256 minReceived = 10e18;
+        uint256 maxSpent = 10e18;
         fundUser(address(bundle), collateralAssets);
         settler.setRate(11, 10);
         bytes memory swapData =
-            buildExactInSwapData(address(loanToken), address(collateralToken), maxBorrowAssets, minCollateralToBuy);
+            buildExactInSwapData(address(loanToken), address(collateralToken), maxSpent, minReceived);
 
         vm.prank(user);
         bundle.zeroExLeverageBundlesV1Lever(
             marketParams,
             collateralAssets,
             0,
-            minCollateralToBuy,
-            maxBorrowAssets,
+            maxSpent,
+            minReceived,
             swapData,
             type(uint256).max,
             noReallocations(),
@@ -329,26 +373,25 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
 
         Position memory position = morpho.position(marketParams.id(), user);
         assertEq(position.collateral, collateralAssets + 11e18);
-        assertEq(_debt(position, morpho.market(marketParams.id())), maxBorrowAssets);
+        assertEq(_debt(position, morpho.market(marketParams.id())), maxSpent);
         assertNoResiduals();
     }
 
     function testLeverSurplusAboveDebtIsSentToUser() public {
         uint256 loanAssets = 10e18;
-        uint256 minCollateralToBuy = 5e18;
-        uint256 maxBorrowAssets = 1e18;
+        uint256 minReceived = 5e18;
+        uint256 borrowAssets = 1e18;
         fundUserWithLoanAssets(loanAssets);
-        bytes memory swapData = buildSwapData(
-            address(loanToken), address(collateralToken), loanAssets + maxBorrowAssets, minCollateralToBuy
-        );
+        bytes memory swapData =
+            buildSwapData(address(loanToken), address(collateralToken), loanAssets + borrowAssets, minReceived);
 
         vm.prank(user);
         bundle.zeroExLeverageBundlesV1Lever(
             marketParams,
             0,
             loanAssets,
-            minCollateralToBuy,
-            maxBorrowAssets,
+            loanAssets + borrowAssets,
+            minReceived,
             swapData,
             type(uint256).max,
             noReallocations(),
@@ -358,9 +401,9 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         );
 
         Position memory position = morpho.position(marketParams.id(), user);
-        assertEq(position.collateral, minCollateralToBuy);
+        assertEq(position.collateral, minReceived);
         assertEq(position.borrowShares, 0);
-        assertEq(loanToken.balanceOf(user), loanAssets - minCollateralToBuy);
+        assertEq(loanToken.balanceOf(user), loanAssets - minReceived);
         assertNoResiduals();
     }
 
@@ -653,21 +696,21 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
     }
 
     function testAllowanceHolderCapsInput() public {
-        uint256 maxBorrowAssets = 2e18;
+        uint256 maxSpent = 2e18;
         uint256 collateralAssets = 2e18;
         fundUser(address(bundle), collateralAssets);
         deal(address(loanToken), address(bundle), 1);
-        bytes memory swapData = buildSwapData(address(loanToken), address(collateralToken), maxBorrowAssets + 1, 1e18);
+        bytes memory swapData = buildSwapData(address(loanToken), address(collateralToken), maxSpent + 1, 1e18);
 
-        // The bundle approves only maxBorrowAssets, so the pull of maxBorrowAssets + 1 reverts in the token.
+        // The bundle approves only maxSpent, so the pull of maxSpent + 1 reverts in the token.
         vm.expectRevert();
         vm.prank(user);
         bundle.zeroExLeverageBundlesV1Lever(
             marketParams,
             collateralAssets,
             0,
+            maxSpent,
             1e18,
-            maxBorrowAssets,
             swapData,
             type(uint256).max,
             noReallocations(),
@@ -681,8 +724,8 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
 
     function testSettlerReentryIsBlocked() public {
         uint256 collateralAssets = 10e18;
-        uint256 minCollateralToBuy = 10e18;
-        uint256 maxBorrowAssets = 12e18;
+        uint256 minReceived = 10e18;
+        uint256 maxSpent = 12e18;
         fundUser(address(bundle), collateralAssets);
         bytes memory reentryData = abi.encodeCall(
             bundle.zeroExLeverageBundlesV1Lever,
@@ -690,8 +733,8 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
                 marketParams,
                 0,
                 0,
-                minCollateralToBuy,
-                maxBorrowAssets,
+                maxSpent,
+                minReceived,
                 bytes(""),
                 type(uint256).max,
                 noReallocations(),
@@ -701,16 +744,15 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
             )
         );
         settler.setReentry(address(bundle), reentryData);
-        bytes memory swapData =
-            buildSwapData(address(loanToken), address(collateralToken), maxBorrowAssets, minCollateralToBuy);
+        bytes memory swapData = buildSwapData(address(loanToken), address(collateralToken), maxSpent, minReceived);
 
         vm.prank(user);
         bundle.zeroExLeverageBundlesV1Lever(
             marketParams,
             collateralAssets,
             0,
-            minCollateralToBuy,
-            maxBorrowAssets,
+            maxSpent,
+            minReceived,
             swapData,
             type(uint256).max,
             noReallocations(),
@@ -747,8 +789,8 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
             marketParams,
             0,
             loanAssets,
+            loanAssets,
             minCollateralToBuy,
-            0,
             swapData,
             type(uint256).max,
             noReallocations(),
@@ -762,8 +804,8 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
             marketParams,
             0,
             loanAssets,
+            loanAssets,
             minCollateralToBuy,
-            0,
             swapData,
             type(uint256).max,
             noReallocations(),
@@ -831,15 +873,15 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         _supplyLiquidity(wethMarket);
 
         uint256 loanAssets = 10e18;
-        uint256 minCollateralToBuy = 20e18;
-        uint256 maxBorrowAssets = 12e18;
+        uint256 minReceived = 20e18;
+        uint256 borrowAssets = 12e18;
         deal(user, loanAssets);
         vm.startPrank(user);
         weth.approve(address(bundle), type(uint256).max);
         morpho.setAuthorization(address(bundle), true);
         vm.stopPrank();
         bytes memory swapData =
-            buildSwapData(address(weth), address(collateralToken), loanAssets + maxBorrowAssets, minCollateralToBuy);
+            buildSwapData(address(weth), address(collateralToken), loanAssets + borrowAssets, minReceived);
 
         // msg.value is wrapped for the user and then pulled as loan assets.
         vm.prank(user);
@@ -847,8 +889,8 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
             wethMarket,
             0,
             loanAssets,
-            minCollateralToBuy,
-            maxBorrowAssets,
+            loanAssets + borrowAssets,
+            minReceived,
             swapData,
             type(uint256).max,
             noReallocations(),
@@ -858,8 +900,8 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         );
 
         Position memory position = morpho.position(wethMarket.id(), user);
-        assertEq(position.collateral, minCollateralToBuy, "collateral");
-        assertEq(_debt(position, morpho.market(wethMarket.id())), minCollateralToBuy - loanAssets, "debt");
+        assertEq(position.collateral, minReceived, "collateral");
+        assertEq(_debt(position, morpho.market(wethMarket.id())), minReceived - loanAssets, "debt");
         assertEq(user.balance, 0, "user native residual");
         assertEq(address(bundle).balance, 0, "bundler native residual");
         assertEq(weth.balanceOf(user), 0, "user wrapped residual");
@@ -872,14 +914,14 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         _supplyLiquidity(wethMarket);
 
         uint256 collateralAssets = 10e18;
-        uint256 minCollateralToBuy = 10e18;
-        uint256 maxBorrowAssets = 12e18;
+        uint256 minReceived = 10e18;
+        uint256 maxSpent = 12e18;
         deal(user, collateralAssets);
         vm.startPrank(user);
         weth.approve(address(bundle), type(uint256).max);
         morpho.setAuthorization(address(bundle), true);
         vm.stopPrank();
-        bytes memory swapData = buildSwapData(address(loanToken), address(weth), maxBorrowAssets, minCollateralToBuy);
+        bytes memory swapData = buildSwapData(address(loanToken), address(weth), maxSpent, minReceived);
 
         // msg.value is wrapped for the user and then pulled as collateral.
         vm.prank(user);
@@ -887,8 +929,8 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
             wethMarket,
             collateralAssets,
             0,
-            minCollateralToBuy,
-            maxBorrowAssets,
+            maxSpent,
+            minReceived,
             swapData,
             type(uint256).max,
             noReallocations(),
@@ -898,8 +940,8 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         );
 
         Position memory position = morpho.position(wethMarket.id(), user);
-        assertEq(position.collateral, collateralAssets + minCollateralToBuy, "collateral");
-        assertEq(_debt(position, morpho.market(wethMarket.id())), minCollateralToBuy, "debt");
+        assertEq(position.collateral, collateralAssets + minReceived, "collateral");
+        assertEq(_debt(position, morpho.market(wethMarket.id())), minReceived, "debt");
         assertEq(user.balance, 0, "user native residual");
         assertEq(weth.balanceOf(user), 0, "user wrapped residual");
         assertEq(weth.balanceOf(address(bundle)), 0, "bundler wrapped residual");
@@ -913,8 +955,8 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         uint256 loanAssets = 10e18;
         uint256 nativeIn = 4e18;
         uint256 wrappedBalance = 7e18;
-        uint256 minCollateralToBuy = 20e18;
-        uint256 maxBorrowAssets = 12e18;
+        uint256 minReceived = 20e18;
+        uint256 borrowAssets = 12e18;
         deal(user, nativeIn + wrappedBalance);
         vm.startPrank(user);
         weth.deposit{value: wrappedBalance}();
@@ -922,7 +964,7 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         morpho.setAuthorization(address(bundle), true);
         vm.stopPrank();
         bytes memory swapData =
-            buildSwapData(address(weth), address(collateralToken), loanAssets + maxBorrowAssets, minCollateralToBuy);
+            buildSwapData(address(weth), address(collateralToken), loanAssets + borrowAssets, minReceived);
 
         // msg.value does not have to equal loanAssets; the rest is taken from the existing wrapped balance.
         vm.prank(user);
@@ -930,8 +972,8 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
             wethMarket,
             0,
             loanAssets,
-            minCollateralToBuy,
-            maxBorrowAssets,
+            loanAssets + borrowAssets,
+            minReceived,
             swapData,
             type(uint256).max,
             noReallocations(),
@@ -941,7 +983,7 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         );
 
         Position memory position = morpho.position(wethMarket.id(), user);
-        assertEq(_debt(position, morpho.market(wethMarket.id())), minCollateralToBuy - loanAssets, "debt");
+        assertEq(_debt(position, morpho.market(wethMarket.id())), minReceived - loanAssets, "debt");
         assertEq(user.balance, 0, "user native residual");
         assertEq(weth.balanceOf(user), wrappedBalance + nativeIn - loanAssets, "unspent wrapped balance");
         assertEq(weth.balanceOf(address(bundle)), 0, "bundler wrapped residual");
@@ -956,23 +998,23 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         _supplyLiquidity(wethMarket);
 
         uint256 loanAssets = 10e18;
-        uint256 minCollateralToBuy = 20e18;
-        uint256 maxBorrowAssets = 12e18;
+        uint256 minReceived = 20e18;
+        uint256 borrowAssets = 12e18;
         deal(user, loanAssets);
         vm.startPrank(user);
         weth.approve(address(bundle), type(uint256).max);
         morpho.setAuthorization(address(bundle), true);
         vm.stopPrank();
         bytes memory swapData =
-            buildSwapData(address(weth), address(collateralToken), loanAssets + maxBorrowAssets, minCollateralToBuy);
+            buildSwapData(address(weth), address(collateralToken), loanAssets + borrowAssets, minReceived);
 
         vm.prank(user);
         bundle.zeroExLeverageBundlesV1Lever{value: loanAssets}(
             wethMarket,
             0,
             loanAssets,
-            minCollateralToBuy,
-            maxBorrowAssets,
+            loanAssets + borrowAssets,
+            minReceived,
             swapData,
             type(uint256).max,
             noReallocations(),
@@ -981,7 +1023,7 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
             address(weth)
         );
 
-        assertEq(morpho.position(wethMarket.id(), user).collateral, minCollateralToBuy, "collateral");
+        assertEq(morpho.position(wethMarket.id(), user).collateral, minReceived, "collateral");
         assertEq(address(bundle).balance, 5 ether, "donation untouched");
         assertEq(weth.balanceOf(address(bundle)), 0, "bundler wrapped residual");
     }
@@ -999,8 +1041,8 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
             marketParams,
             10e18,
             0,
+            11.88e18,
             10e18,
-            12e18,
             swapData,
             type(uint256).max,
             noReallocations(),
@@ -1027,16 +1069,13 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
 
     function _testLeverWithPenalty(PublicAllocations[] memory reallocations, uint256 loanAssets) internal {
         uint256 collateralAssets = 10e18;
-        uint256 minCollateralToBuy = 10e18;
-        uint256 maxBorrowAssets = 12e18;
+        uint256 minReceived = 10e18;
+        uint256 borrowAssets = 12e18;
         uint256 penaltyAssets = 0.12e18;
         fundUser(address(bundle), collateralAssets);
         fundUserWithLoanAssets(loanAssets);
         bytes memory swapData = buildSwapData(
-            address(loanToken),
-            address(collateralToken),
-            loanAssets + maxBorrowAssets - penaltyAssets,
-            minCollateralToBuy
+            address(loanToken), address(collateralToken), loanAssets + borrowAssets - penaltyAssets, minReceived
         );
 
         vm.expectCall(
@@ -1049,8 +1088,8 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
             marketParams,
             collateralAssets,
             loanAssets,
-            minCollateralToBuy,
-            maxBorrowAssets,
+            loanAssets + borrowAssets - penaltyAssets,
+            minReceived,
             swapData,
             type(uint256).max,
             reallocations,
@@ -1060,8 +1099,8 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         );
 
         Position memory position = morpho.position(marketParams.id(), user);
-        assertEq(position.collateral, collateralAssets + minCollateralToBuy);
-        assertEq(_debt(position, morpho.market(marketParams.id())), minCollateralToBuy + penaltyAssets - loanAssets);
+        assertEq(position.collateral, collateralAssets + minReceived);
+        assertEq(_debt(position, morpho.market(marketParams.id())), minReceived + penaltyAssets - loanAssets);
         assertEq(loanToken.balanceOf(user), 0);
         assertEq(collateralToken.balanceOf(user), 0);
         assertEq(loanToken.balanceOf(vault), penaltyAssets);
@@ -1071,15 +1110,12 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
     function testLeverFromLoanAssetsPaysPenaltyWithoutFlashLoan() public {
         setUpIlliquidMarket();
         uint256 loanAssets = 10e18;
-        uint256 minCollateralToBuy = 20e18;
-        uint256 maxBorrowAssets = 12e18;
+        uint256 minReceived = 20e18;
+        uint256 borrowAssets = 12e18;
         uint256 penaltyAssets = 0.12e18;
         fundUserWithLoanAssets(loanAssets);
         bytes memory swapData = buildSwapData(
-            address(loanToken),
-            address(collateralToken),
-            loanAssets + maxBorrowAssets - penaltyAssets,
-            minCollateralToBuy
+            address(loanToken), address(collateralToken), loanAssets + borrowAssets - penaltyAssets, minReceived
         );
 
         vm.expectCall(address(morpho), abi.encodeWithSelector(IMorphoBase.flashLoan.selector), 0);
@@ -1088,8 +1124,8 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
             marketParams,
             0,
             loanAssets,
-            minCollateralToBuy,
-            maxBorrowAssets,
+            loanAssets + borrowAssets - penaltyAssets,
+            minReceived,
             swapData,
             type(uint256).max,
             idleReallocation(12e18, PENALTY),
@@ -1099,29 +1135,29 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         );
 
         Position memory position = morpho.position(marketParams.id(), user);
-        assertEq(position.collateral, minCollateralToBuy);
-        assertEq(_debt(position, morpho.market(marketParams.id())), minCollateralToBuy - loanAssets + penaltyAssets);
+        assertEq(position.collateral, minReceived);
+        assertEq(_debt(position, morpho.market(marketParams.id())), minReceived - loanAssets + penaltyAssets);
         assertEq(loanToken.balanceOf(user), 0);
         assertEq(loanToken.balanceOf(vault), penaltyAssets);
         assertNoResiduals();
     }
 
-    function testLeverRejectsReallocationsWithoutBorrow() public {
+    function testLeverReallocatesWithoutBorrow() public {
         setUpIlliquidMarket();
         uint256 loanAssets = 10e18;
         uint256 penaltyAssets = 0.12e18;
+        uint256 minReceived = 5e18;
         fundUserWithLoanAssets(loanAssets);
         bytes memory swapData =
-            buildSwapData(address(loanToken), address(collateralToken), loanAssets - penaltyAssets, 5e18);
+            buildSwapData(address(loanToken), address(collateralToken), loanAssets - penaltyAssets, minReceived);
 
-        vm.expectRevert(IZeroExLeverageBundlesV1.InconsistentBorrowInput.selector);
         vm.prank(user);
         bundle.zeroExLeverageBundlesV1Lever(
             marketParams,
             0,
             loanAssets,
-            5e18,
-            0,
+            loanAssets - penaltyAssets,
+            minReceived,
             swapData,
             type(uint256).max,
             idleReallocation(12e18, PENALTY),
@@ -1130,8 +1166,11 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
             address(0)
         );
 
-        assertEq(loanToken.balanceOf(user), loanAssets);
-        assertEq(loanToken.balanceOf(vault), 0);
+        Position memory position = morpho.position(marketParams.id(), user);
+        assertEq(position.collateral, minReceived);
+        assertEq(position.borrowShares, 0);
+        assertEq(loanToken.balanceOf(user), loanAssets - penaltyAssets - minReceived);
+        assertEq(loanToken.balanceOf(vault), penaltyAssets);
         assertNoResiduals();
     }
 
@@ -1139,11 +1178,10 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         setUpIlliquidMarket();
         publicAllocator.setPenalty(vault, 0);
         uint256 collateralAssets = 10e18;
-        uint256 minCollateralToBuy = 10e18;
-        uint256 maxBorrowAssets = 12e18;
+        uint256 minReceived = 10e18;
+        uint256 maxSpent = 12e18;
         fundUser(address(bundle), collateralAssets);
-        bytes memory swapData =
-            buildSwapData(address(loanToken), address(collateralToken), maxBorrowAssets, minCollateralToBuy);
+        bytes memory swapData = buildSwapData(address(loanToken), address(collateralToken), maxSpent, minReceived);
 
         vm.expectCall(address(morpho), abi.encodeWithSelector(IMorphoBase.flashLoan.selector), 0);
         vm.prank(user);
@@ -1151,8 +1189,8 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
             marketParams,
             collateralAssets,
             0,
-            minCollateralToBuy,
-            maxBorrowAssets,
+            maxSpent,
+            minReceived,
             swapData,
             type(uint256).max,
             idleReallocation(12e18, 0),
@@ -1162,7 +1200,7 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
         );
 
         Position memory position = morpho.position(marketParams.id(), user);
-        assertEq(_debt(position, morpho.market(marketParams.id())), minCollateralToBuy);
+        assertEq(_debt(position, morpho.market(marketParams.id())), minReceived);
         assertEq(loanToken.balanceOf(vault), 0);
         assertNoResiduals();
     }
@@ -1179,8 +1217,8 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
             marketParams,
             10e18,
             0,
+            11.88e18,
             10e18,
-            12e18,
             swapData,
             type(uint256).max,
             reallocations,
@@ -1193,7 +1231,7 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
     function testLeverSwapInputIsCappedNetOfPenalty() public {
         setUpIlliquidMarket();
         fundUser(address(bundle), 10e18);
-        // The quote pulls the full maxBorrowAssets, which exceeds what is left after the penalty.
+        // The quote pulls the full borrowAssets, which exceeds what is left after the penalty.
         bytes memory swapData = buildSwapData(address(loanToken), address(collateralToken), 12e18, 10e18);
 
         vm.expectRevert();
@@ -1202,8 +1240,8 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
             marketParams,
             10e18,
             0,
+            11.88e18,
             10e18,
-            12e18,
             swapData,
             type(uint256).max,
             idleReallocation(12e18, PENALTY),
@@ -1226,8 +1264,8 @@ contract ZeroExLeverageBundlesV1Test is LeverageTest {
             marketParams,
             10e18,
             0,
+            11.88e18,
             10e18,
-            12e18,
             swapData,
             type(uint256).max,
             reallocations,
