@@ -31,7 +31,7 @@ import {IWNative} from "../libraries/interfaces/IWNative.sol";
 /// @dev swapData is the 0x AllowanceHolder quote's transaction.data, called unchanged on AllowanceHolder. The calldata is not validated, so each swap is bounded only by the input cap and the output floor.
 /// @dev Users should not rely on the surplus for health checks on Blue. In particular, health checks are performed before the surplus of the swap is used, so a Lever or Delever call can revert even if the position would be healthy once the surplus has repaid debt or been supplied as collateral. Consider tighter slippage bounds to mitigate this error case.
 /// @dev ALLOWANCE_HOLDER is hardcoded to the address of 0x AllowanceHolder on the chains supporting the Cancun hardfork; this contract must not be deployed on a chain where AllowanceHolder is at another address.
-/// @dev Because the swap can make arbitrary calls, all entrypoints remain locked from the first call to this contract until the end of the transaction.
+/// @dev Because the swap can make arbitrary calls, all entrypoints remain locked throughout the transaction once this contract is called.
 contract ZeroExLeverageBundlesV1 is
     IZeroExLeverageBundlesV1,
     IMorphoSupplyCollateralCallback,
