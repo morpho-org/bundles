@@ -22,13 +22,12 @@ import {TokenLib} from "../libraries/TokenLib.sol";
 import {IWNative} from "../libraries/interfaces/IWNative.sol";
 
 /// @dev Leverage bundle for Morpho Blue that swaps through 0x AllowanceHolder, using Blue's callbacks instead of flash loans (a flash loan is only taken to pay the public allocator's penalties when loanAssets doesn't cover them).
-/// @dev Inherits the token safety requirements of Morpho Blue (see Morpho.sol).
+/// @dev Inherits the token safety requirements of Morpho Blue (see IMorpho.sol).
 /// @dev Unusable with tokens that revert on such a sequence: approve(..., 0); approve(..., type(uint256).max).
 /// @dev Markets with the same collateral token and loan token are not supported.
-/// @dev No-ops are not systematically prevented.
-/// @dev Zero checks are not systematically performed.
 /// @dev This contract is not meant to hold token balances between transactions: there is no guarantee about how such balances are used.
-/// @dev swapData is the 0x AllowanceHolder quote's transaction.data, called unchanged on AllowanceHolder. The calldata is not validated, so each swap is bounded only by the input cap and the output floor.
+/// @dev swapData is forwarded as-is to the AllowanceHolder. As slippage protection, every entrypoint reverts if the swap spends more than its input cap or receives less than its output floor.
+/// @dev The quote type is not enforced. swapData is expected to encode either a 0x SELL quote with sellAmount set to the input cap and minBuyAmount set to the output floor, or a 0x BUY quote with buyAmount set to the output floor and maxSellAmount set to the input cap.
 /// @dev Users should not rely on the surplus for health checks on Blue. In particular, health checks are performed before the surplus of the swap is used, so a Lever or Delever call can revert even if the position would be healthy once the surplus has repaid debt or been supplied as collateral. Consider tighter slippage bounds to mitigate this error case.
 /// @dev ALLOWANCE_HOLDER is hardcoded to the address of 0x AllowanceHolder on the chains supporting the Cancun hardfork; this contract must not be deployed on a chain where AllowanceHolder is at another address.
 /// @dev Because the swap can make arbitrary calls, all entrypoints remain locked throughout the transaction once this contract is called.
@@ -54,17 +53,17 @@ contract ZeroExLeverageBundlesV1 is
         PUBLIC_ALLOCATOR = _publicAllocator;
     }
 
-    /// ENTRYPOINT ///
+    /// ENTRYPOINTS ///
 
     /// @dev Pulls collateralAssets and loanAssets from msg.sender, executes the public reallocations and supplies collateralAssets + minCollateralToBuy for msg.sender; in Blue's callback, borrows at most maxBorrowAssets and buys at least minCollateralToBuy through 0x.
-    /// @dev penaltyAssets must be the aggregate penalty of the reallocations, so that it can be verified from the calldata.
-    /// @dev penaltyAssets is paid to the public allocator upfront from loanAssets. If penaltyAssets > loanAssets, the difference is flash loaned and repaid from maxBorrowAssets.
-    /// @dev reallocations must be empty when maxBorrowAssets is zero.
-    /// @dev All public reallocations execute unconditionally.
     /// @dev The quote type is not enforced: loanAssets + maxBorrowAssets - penaltyAssets and minCollateralToBuy are expected to be the quote's input cap and output floor.
     /// @dev To buy a chosen amount of collateral, swapData is expected to be a 0x BUY quote with buyAmount = minCollateralToBuy and maxSellAmount = loanAssets + maxBorrowAssets - penaltyAssets.
     /// @dev To sell a chosen amount of loan assets, swapData is expected to be a 0x SELL quote with sellAmount = loanAssets + maxBorrowAssets - penaltyAssets and minBuyAmount = minCollateralToBuy.
     /// @dev As slippage protection, the call reverts if the swap would spend more than loanAssets + maxBorrowAssets - penaltyAssets or buy less than minCollateralToBuy.
+    /// @dev penaltyAssets must be the aggregate penalty of the reallocations, so that it can be verified from the calldata.
+    /// @dev penaltyAssets is paid to the public allocator upfront from loanAssets. If penaltyAssets > loanAssets, the difference is flash loaned and repaid from maxBorrowAssets.
+    /// @dev reallocations must be empty when maxBorrowAssets is zero.
+    /// @dev All public reallocations execute unconditionally.
     /// @dev The surplus of loan assets repays msg.sender's debt and the rest is sent to msg.sender; the collateral bought above minCollateralToBuy is supplied for msg.sender.
     /// @dev With maxBorrowAssets > 0, the msg.sender must be healthy on Blue with maxBorrowAssets borrowed and collateralAssets + minCollateralToBuy supplied, or else Blue reverts: the health check is performed before the surplus repays debt or is supplied as collateral.
     /// @dev The msg.sender must have approved this contract for collateralAssets and loanAssets, and authorized it on Blue when maxBorrowAssets > 0.
