@@ -1,10 +1,10 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BUSL-1.1
 // Copyright (c) 2026 Morpho Association
 pragma solidity 0.8.34;
 
 import {IZeroExLeverageBundlesV1} from "./interfaces/IZeroExLeverageBundlesV1.sol";
 import {PublicAllocations, IBluePublicAllocator} from "./interfaces/IBluePublicAllocator.sol";
-import {IMorpho, MarketParams, Position, Market} from "../../lib/morpho-blue/src/interfaces/IMorpho.sol";
+import {IMorpho, Id, MarketParams, Position, Market} from "../../lib/morpho-blue/src/interfaces/IMorpho.sol";
 import {
     IMorphoFlashLoanCallback,
     IMorphoRepayCallback,
@@ -19,16 +19,18 @@ import {UtilsLib} from "../../lib/midnight/src/libraries/UtilsLib.sol";
 import {WAD} from "../../lib/midnight/src/libraries/ConstantsLib.sol";
 import {IERC20} from "../../lib/vault-v2/src/interfaces/IERC20.sol";
 import {TokenLib} from "../libraries/TokenLib.sol";
+import {IWNative} from "../libraries/interfaces/IWNative.sol";
 
 /// @dev Leverage bundle for Morpho Blue that swaps through 0x AllowanceHolder, using Blue's callbacks instead of flash loans (a flash loan is only taken to pay the public allocator's penalties when loanAssets doesn't cover them).
-/// @dev Inherits the token safety requirements of Morpho Blue (see Morpho.sol).
+/// @dev Inherits the token safety requirements of Morpho Blue (see IMorpho.sol).
 /// @dev Unusable with tokens that revert on such a sequence: approve(..., 0); approve(..., type(uint256).max).
-/// @dev No-ops are not systematically prevented.
-/// @dev Zero checks are not systematically performed.
-/// @dev swapData is the 0x AllowanceHolder quote's transaction.data, called unchanged on AllowanceHolder. The calldata is not validated, so each swap is bounded only by the input cap and the output floor.
-/// @dev Blue's health checks are performed before the surplus of the swap is used, so a Lever or Delever call can revert even if the position would be healthy once the surplus has repaid debt. Consider tighter slippage bounds to mitigate this error case.
+/// @dev Markets with the same collateral token and loan token are not supported.
+/// @dev This contract is not meant to hold token balances between transactions: there is no guarantee about how such balances are used.
+/// @dev swapData is forwarded as-is to the AllowanceHolder. As slippage protection, every entrypoint reverts if the swap spends more than its input cap or receives less than its output floor.
+/// @dev The quote type is not enforced. swapData is expected to encode either a 0x SELL quote with sellAmount set to the input cap and minBuyAmount set to the output floor, or a 0x BUY quote with buyAmount set to the output floor and maxSellAmount set to the input cap.
+/// @dev Users should not rely on the surplus for health checks on Blue. In particular, health checks are performed before the surplus of the swap is used, so a Lever or Delever call can revert even if the position would be healthy once the surplus has repaid debt or been supplied as collateral. Consider tighter slippage bounds to mitigate this error case.
 /// @dev ALLOWANCE_HOLDER is hardcoded to the address of 0x AllowanceHolder on the chains supporting the Cancun hardfork; this contract must not be deployed on a chain where AllowanceHolder is at another address.
-/// @dev Because the swap can make arbitrary calls, all entrypoints remain locked throughout the call to this contract.
+/// @dev Because the swap can make arbitrary calls, all entrypoints remain locked throughout the transaction once this contract is called.
 contract ZeroExLeverageBundlesV1 is
     IZeroExLeverageBundlesV1,
     IMorphoSupplyCollateralCallback,
@@ -44,47 +46,56 @@ contract ZeroExLeverageBundlesV1 is
     address public immutable BLUE;
     address public immutable PUBLIC_ALLOCATOR;
 
-    bool internal transient locked;
+    address internal transient initiator;
 
     constructor(address _blue, address _publicAllocator) {
         BLUE = _blue;
         PUBLIC_ALLOCATOR = _publicAllocator;
     }
 
-    modifier nonReentrant() {
-        require(!locked, Reentrancy());
-        locked = true;
-        _;
-        locked = false;
-    }
+    /// ENTRYPOINTS ///
 
-    /// ENTRYPOINT ///
-
-    /// @dev Pulls collateralAssets and loanAssets from msg.sender, executes the public reallocations and supplies collateralAssets + collateralToBuy for msg.sender; in Blue's callback, borrows maxBorrowAssets and buys collateralToBuy through 0x.
+    /// @dev Pulls collateralAssets and loanAssets from msg.sender, executes the public reallocations and supplies collateralAssets + minReceived for msg.sender; in Blue's callback, borrows at most maxBorrowAssets and buys at least minReceived through 0x.
+    /// @dev The quote type is not enforced: loanAssets + maxBorrowAssets - penaltyAssets and minReceived are expected to be the quote's input cap and output floor.
+    /// @dev To buy a chosen amount of collateral, swapData is expected to be a 0x BUY quote with buyAmount = minReceived and maxSellAmount = loanAssets + maxBorrowAssets - penaltyAssets.
+    /// @dev To sell a chosen amount of loan assets, swapData is expected to be a 0x SELL quote with sellAmount = loanAssets + maxBorrowAssets - penaltyAssets and minBuyAmount = minReceived.
+    /// @dev As slippage protection, the call reverts if the swap would spend more than loanAssets + maxBorrowAssets - penaltyAssets or buy less than minReceived.
     /// @dev penaltyAssets must be the aggregate penalty of the reallocations, so that it can be verified from the calldata.
     /// @dev penaltyAssets is paid to the public allocator upfront from loanAssets. If penaltyAssets > loanAssets, the difference is flash loaned and repaid from maxBorrowAssets.
+    /// @dev reallocations must be empty when maxBorrowAssets is zero.
     /// @dev All public reallocations execute unconditionally.
-    /// @dev swapData is expected to be a 0x BUY quote with buyAmount = collateralToBuy and maxSellAmount = loanAssets + maxBorrowAssets - penaltyAssets.
-    /// @dev If the swap would spend more than loanAssets + maxBorrowAssets - penaltyAssets or buy less than collateralToBuy, the call reverts.
-    /// @dev The surplus of loan assets repays msg.sender's debt and the rest is sent to msg.sender; the collateral bought above collateralToBuy is supplied for msg.sender.
-    /// @dev With maxBorrowAssets > 0, the msg.sender must be healthy on Blue with maxBorrowAssets borrowed and collateralAssets + collateralToBuy supplied, or else Blue reverts: the health check is performed before the surplus repays debt.
-    /// @dev The msg.sender must have authorized this contract on Blue, and approved it for collateralAssets and loanAssets.
+    /// @dev The surplus of loan assets repays msg.sender's debt and the rest is sent to msg.sender; the collateral bought above minReceived is supplied for msg.sender.
+    /// @dev With maxBorrowAssets > 0, the msg.sender must be healthy on Blue with maxBorrowAssets borrowed and collateralAssets + minReceived supplied, or else Blue reverts: the health check is performed before the surplus repays debt or is supplied as collateral.
+    /// @dev The msg.sender must have approved this contract for collateralAssets and loanAssets, and authorized it on Blue when maxBorrowAssets > 0.
+    /// @dev When msg.value is non-zero, it is wrapped using wrappedNative and transferred to msg.sender before the regular ERC20 pulls.
+    /// @dev Native tokens may be combined with an existing wrappedNative balance and are not required to match any individual transfer amount.
+    /// @dev wrappedNative must behave like WETH9.
     /// @dev maxLtv caps msg.sender's resulting LTV; type(uint256).max disables it.
     function zeroExLeverageBundlesV1Lever(
         MarketParams memory marketParams,
         uint256 collateralAssets,
         uint256 loanAssets,
-        uint256 collateralToBuy,
+        uint256 minReceived,
         uint256 maxBorrowAssets,
         bytes calldata swapData,
         uint256 maxLtv,
         PublicAllocations[] calldata reallocations,
         uint256 penaltyAssets,
-        uint256 deadline
-    ) external nonReentrant {
+        uint256 deadline,
+        address wrappedNative
+    ) external payable {
+        require(initiator == address(0), Reentrancy());
+        initiator = msg.sender;
+
         require(block.timestamp <= deadline, DeadlinePassed());
-        require(collateralToBuy != 0, ZeroCollateralToBuy());
+        require(minReceived != 0, ZeroMinCollateralToBuy());
+        require(maxBorrowAssets > 0 || reallocations.length == 0, InconsistentBorrowInput());
         require(penaltyAssets == totalPenaltyAssets(reallocations), InconsistentPenaltyAssets());
+        if (msg.value > 0) {
+            // forge-lint: disable-next-item(arbitrary-send-eth) wrappedNative is chosen by msg.sender, who also receives the wrapped tokens.
+            IWNative(wrappedNative).deposit{value: msg.value}();
+            SafeTransferLib.safeTransfer(wrappedNative, msg.sender, msg.value);
+        }
 
         if (collateralAssets > 0) {
             SafeTransferLib.safeTransferFrom(marketParams.collateralToken, msg.sender, address(this), collateralAssets);
@@ -92,167 +103,164 @@ contract ZeroExLeverageBundlesV1 is
         if (loanAssets > 0) {
             SafeTransferLib.safeTransferFrom(marketParams.loanToken, msg.sender, address(this), loanAssets);
         }
-        TokenLib.forceApproveMax(marketParams.collateralToken, BLUE);
-        TokenLib.forceApproveMax(marketParams.loanToken, BLUE);
 
         bytes memory leverData = abi.encode(
-            marketParams,
-            msg.sender,
-            collateralToBuy,
-            maxBorrowAssets,
-            loanAssets + maxBorrowAssets - penaltyAssets,
-            swapData
+            marketParams, minReceived, maxBorrowAssets, loanAssets + maxBorrowAssets - penaltyAssets, swapData
         );
 
+        uint256 collateralToSupply = collateralAssets + minReceived;
         if (penaltyAssets > loanAssets) {
+            bytes memory flashLoanData = abi.encode(marketParams, collateralToSupply, reallocations, leverData);
+            TokenLib.forceApproveMax(marketParams.loanToken, BLUE);
             // forge-lint: disable-next-item(reentrancy-no-eth) The entrypoint lock remains active through the callback.
-            IMorpho(BLUE)
-                .flashLoan(
-                    marketParams.loanToken,
-                    penaltyAssets - loanAssets,
-                    abi.encode(marketParams, msg.sender, collateralAssets + collateralToBuy, reallocations, leverData)
-                );
+            IMorpho(BLUE).flashLoan(marketParams.loanToken, penaltyAssets - loanAssets, flashLoanData);
         } else {
             executePublicAllocations(marketParams.loanToken, reallocations);
+            TokenLib.forceApproveMax(marketParams.collateralToken, BLUE);
             // forge-lint: disable-next-item(reentrancy-no-eth) The entrypoint lock remains active through the callback.
-            IMorpho(BLUE).supplyCollateral(marketParams, collateralAssets + collateralToBuy, msg.sender, leverData);
+            IMorpho(BLUE).supplyCollateral(marketParams, collateralToSupply, msg.sender, leverData);
         }
         requireMaxLtv(marketParams, msg.sender, maxLtv);
     }
 
-    /// @dev Repays minRepayAssets of msg.sender's debt; in Blue's callback, withdraws collateralToSell and sells it through 0x for at least minRepayAssets.
-    /// @dev swapData is expected to be a 0x SELL quote with sellAmount = collateralToSell and minBuyAmount = minRepayAssets.
-    /// @dev If the swap would spend more than collateralToSell or returns less than minRepayAssets, the call reverts.
-    /// @dev minRepayAssets must be non-zero and must not exceed msg.sender's debt, or else Blue reverts.
+    /// @dev Repays minReceived of msg.sender's debt; in Blue's callback, withdraws maxSpent and sells at most that amount through 0x for at least minReceived.
+    /// @dev The quote type is not enforced: maxSpent and minReceived are expected to be the quote's input cap and output floor.
+    /// @dev To sell a chosen amount of collateral, swapData is expected to be a 0x SELL quote with sellAmount = maxSpent and minBuyAmount = minReceived.
+    /// @dev To buy a chosen amount of loan assets, swapData is expected to be a 0x BUY quote with buyAmount = minReceived and maxSellAmount = maxSpent.
+    /// @dev As slippage protection, the call reverts if the swap would spend more than maxSpent or returns less than minReceived.
+    /// @dev minReceived must be non-zero and must not exceed msg.sender's debt, or else Blue reverts.
     /// @dev The debt is repaid by assets: to repay all the debt or sell all the collateral, use Close.
-    /// @dev Unsold collateral is supplied back; the loan assets received above minRepayAssets repay the remaining debt, and the rest is sent to msg.sender.
-    /// @dev The msg.sender must be healthy on Blue with minRepayAssets repaid and collateralToSell withdrawn, or else Blue reverts: the health check is performed before the surplus repays debt.
+    /// @dev Unsold collateral is supplied back; the loan assets received above minReceived repay the remaining debt, and the rest is sent to msg.sender.
+    /// @dev The msg.sender must be healthy on Blue with minReceived repaid and maxSpent withdrawn, or else Blue reverts: the health check is performed before the surplus repays debt or is supplied as collateral.
     /// @dev The msg.sender must have authorized this contract on Blue.
     /// @dev maxLtv caps msg.sender's resulting LTV; type(uint256).max disables it.
     function zeroExLeverageBundlesV1Delever(
         MarketParams memory marketParams,
-        uint256 collateralToSell,
-        uint256 minRepayAssets,
+        uint256 maxSpent,
+        uint256 minReceived,
         bytes calldata swapData,
         uint256 maxLtv,
         uint256 deadline
-    ) external nonReentrant {
+    ) external {
+        require(initiator == address(0), Reentrancy());
+        initiator = msg.sender;
+
         require(block.timestamp <= deadline, DeadlinePassed());
         TokenLib.forceApproveMax(marketParams.loanToken, BLUE);
 
+        bytes memory deleverData = abi.encode(marketParams, maxSpent, swapData);
+        bytes memory repayData = abi.encode(this.zeroExLeverageBundlesV1Delever.selector, deleverData);
         // forge-lint: disable-next-item(reentrancy-no-eth) The entrypoint lock remains active through the callback.
-        IMorpho(BLUE)
-            .repay(
-                marketParams,
-                minRepayAssets,
-                0,
-                msg.sender,
-                abi.encode(
-                    this.zeroExLeverageBundlesV1Delever.selector,
-                    msg.sender,
-                    abi.encode(marketParams, collateralToSell, swapData)
-                )
-            );
+        IMorpho(BLUE).repay(marketParams, minReceived, 0, msg.sender, repayData);
         requireMaxLtv(marketParams, msg.sender, maxLtv);
     }
 
-    /// @dev Repays all of msg.sender's borrow shares; in Blue's callback, withdraws all collateral and swaps at most maxCollateralIn of it through 0x for at least minLoanOut.
-    /// @dev The quote type is not enforced: maxCollateralIn and minLoanOut are expected to be the quote's input cap and output floor.
-    /// @dev To keep the collateral left after the repay, swapData is expected to be a 0x BUY quote with buyAmount = minLoanOut = debt plus a buffer for the interest accrued until execution, and maxSellAmount = maxCollateralIn.
-    /// @dev To exit fully into loan assets, swapData is expected to be a 0x SELL quote with sellAmount = maxCollateralIn = msg.sender's collateral and minBuyAmount = minLoanOut.
-    /// @dev If the swap would spend more than maxCollateralIn or returns less than minLoanOut, the call reverts.
-    /// @dev minLoanOut includes the loan assets used to repay the debt; if the swap returns less than the debt, the repayment reverts on Blue.
+    /// @dev Repays all of msg.sender's borrow shares; in Blue's callback, withdraws all collateral and swaps at most maxSpent of it through 0x for at least minReceived.
+    /// @dev The quote type is not enforced: maxSpent and minReceived are expected to be the quote's input cap and output floor.
+    /// @dev To keep the collateral left after the repay, swapData is expected to be a 0x BUY quote with buyAmount = minReceived, and maxSellAmount = maxSpent.
+    /// @dev To exit fully into loan assets, swapData is expected to be a 0x SELL quote with sellAmount = maxSpent = msg.sender's collateral and minBuyAmount = minReceived.
+    /// @dev As slippage protection, the call reverts if the swap would spend more than maxSpent or returns less than minReceived.
+    /// @dev Use the debt plus a buffer for the interest accrued until execution as minReceived, to avoid the repayment reverting on Blue.
     /// @dev The unsold collateral and the loan assets received above the debt are sent to msg.sender.
-    /// @dev Without debt, withdraws all collateral to msg.sender and ignores maxCollateralIn, minLoanOut and swapData.
+    /// @dev Without debt, nothing is repaid: all collateral is still withdrawn and swapped as above, and all the loan assets received are sent to msg.sender.
     /// @dev The msg.sender must have authorized this contract on Blue.
     function zeroExLeverageBundlesV1Close(
         MarketParams memory marketParams,
-        uint256 maxCollateralIn,
-        uint256 minLoanOut,
+        uint256 maxSpent,
+        uint256 minReceived,
         bytes calldata swapData,
         uint256 deadline
-    ) external nonReentrant {
+    ) external {
+        require(initiator == address(0), Reentrancy());
+        initiator = msg.sender;
+
         require(block.timestamp <= deadline, DeadlinePassed());
 
         Position memory position = IMorpho(BLUE).position(marketParams.id(), msg.sender);
-        if (position.borrowShares == 0) {
-            // forge-lint: disable-next-item(reentrancy-no-eth) The entrypoint lock remains active.
-            IMorpho(BLUE).withdrawCollateral(marketParams, position.collateral, msg.sender, msg.sender);
-        } else {
+        if (position.borrowShares > 0) {
+            bytes memory closeData = abi.encode(marketParams, position.collateral, maxSpent, minReceived, swapData);
             TokenLib.forceApproveMax(marketParams.loanToken, BLUE);
+            bytes memory repayData = abi.encode(this.zeroExLeverageBundlesV1Close.selector, closeData);
             // forge-lint: disable-next-item(reentrancy-no-eth) The entrypoint lock remains active through the callback.
-            IMorpho(BLUE)
-                .repay(
-                    marketParams,
-                    0,
-                    position.borrowShares,
-                    msg.sender,
-                    abi.encode(
-                        this.zeroExLeverageBundlesV1Close.selector,
-                        msg.sender,
-                        abi.encode(marketParams, position.collateral, maxCollateralIn, minLoanOut, swapData)
-                    )
-                );
+            IMorpho(BLUE).repay(marketParams, 0, position.borrowShares, msg.sender, repayData);
+        } else {
+            executeClose(0, marketParams, position.collateral, maxSpent, minReceived, swapData);
         }
     }
 
     /// CALLBACKS ///
 
-    function onMorphoSupplyCollateral(uint256, bytes calldata data) external {
+    function onMorphoSupplyCollateral(uint256, bytes calldata leverData) external {
         require(msg.sender == BLUE, UnauthorizedCallback());
 
-        executeLever(data);
+        (
+            MarketParams memory marketParams,
+            uint256 minReceived,
+            uint256 maxBorrowAssets,
+            uint256 maxSwapIn,
+            bytes memory swapData
+        ) = abi.decode(leverData, (MarketParams, uint256, uint256, uint256, bytes));
+        executeLever(marketParams, minReceived, maxBorrowAssets, maxSwapIn, swapData);
     }
 
-    function onMorphoRepay(uint256 assets, bytes calldata data) external {
+    function onMorphoRepay(uint256 repaidAssets, bytes calldata repayData) external {
         require(msg.sender == BLUE, UnauthorizedCallback());
 
-        (bytes4 selector, address sender, bytes memory operationData) = abi.decode(data, (bytes4, address, bytes));
+        (bytes4 selector, bytes memory operationData) = abi.decode(repayData, (bytes4, bytes));
         if (selector == this.zeroExLeverageBundlesV1Delever.selector) {
-            executeDelever(assets, sender, operationData);
+            (MarketParams memory marketParams, uint256 maxSpent, bytes memory swapData) =
+                abi.decode(operationData, (MarketParams, uint256, bytes));
+            executeDelever(repaidAssets, marketParams, maxSpent, swapData);
         } else if (selector == this.zeroExLeverageBundlesV1Close.selector) {
-            executeClose(assets, sender, operationData);
+            (
+                MarketParams memory marketParams,
+                uint256 collateral,
+                uint256 maxSpent,
+                uint256 minReceived,
+                bytes memory swapData
+            ) = abi.decode(operationData, (MarketParams, uint256, uint256, uint256, bytes));
+            executeClose(repaidAssets, marketParams, collateral, maxSpent, minReceived, swapData);
         } else {
             revert UnauthorizedCallback();
         }
     }
 
-    function onMorphoFlashLoan(uint256, bytes calldata data) external {
+    function onMorphoFlashLoan(uint256, bytes calldata flashLoanData) external {
         require(msg.sender == BLUE, UnauthorizedCallback());
 
         (
             MarketParams memory marketParams,
-            address sender,
-            uint256 supplyAssets,
+            uint256 collateralToSupply,
             PublicAllocations[] memory reallocations,
             bytes memory leverData
-        ) = abi.decode(data, (MarketParams, address, uint256, PublicAllocations[], bytes));
+        ) = abi.decode(flashLoanData, (MarketParams, uint256, PublicAllocations[], bytes));
 
         executePublicAllocations(marketParams.loanToken, reallocations);
-        IMorpho(BLUE).supplyCollateral(marketParams, supplyAssets, sender, leverData);
+        TokenLib.forceApproveMax(marketParams.collateralToken, BLUE);
+        IMorpho(BLUE).supplyCollateral(marketParams, collateralToSupply, initiator, leverData);
     }
 
     /// INTERNAL ///
 
     /// @dev maxSwapIn is loanAssets + maxBorrowAssets - penaltyAssets.
-    /// @dev The flash-loaned assets, if any, stay in this contract to repay the flash loan.
-    function executeLever(bytes calldata leverData) internal {
-        (
-            MarketParams memory marketParams,
-            address sender,
-            uint256 collateralToBuy,
-            uint256 maxBorrowAssets,
-            uint256 maxSwapIn,
-            bytes memory swapData
-        ) = abi.decode(leverData, (MarketParams, address, uint256, uint256, uint256, bytes));
-
-        if (maxBorrowAssets > 0) IMorpho(BLUE).borrow(marketParams, maxBorrowAssets, 0, sender, address(this));
+    /// @dev The flash-loaned amount, if any, is repaid by leaving unspent borrowed assets in this contract.
+    function executeLever(
+        MarketParams memory marketParams,
+        uint256 minReceived,
+        uint256 maxBorrowAssets,
+        uint256 maxSwapIn,
+        bytes memory swapData
+    ) internal {
+        if (maxBorrowAssets > 0) {
+            IMorpho(BLUE).borrow(marketParams, maxBorrowAssets, 0, initiator, address(this));
+        }
         (uint256 spent, uint256 received) =
-            swap(marketParams.loanToken, marketParams.collateralToken, maxSwapIn, collateralToBuy, swapData);
+            swap(marketParams.loanToken, marketParams.collateralToken, maxSwapIn, minReceived, swapData);
 
-        repaySurplus(marketParams, sender, maxSwapIn - spent);
-        if (received > collateralToBuy) {
-            IMorpho(BLUE).supplyCollateral(marketParams, received - collateralToBuy, sender, "");
+        repaySurplus(marketParams, maxSwapIn - spent);
+        if (received > minReceived) {
+            TokenLib.forceApproveMax(marketParams.collateralToken, BLUE);
+            IMorpho(BLUE).supplyCollateral(marketParams, received - minReceived, initiator, "");
         }
     }
 
@@ -300,60 +308,67 @@ contract ZeroExLeverageBundlesV1 is
         return penaltyAssets;
     }
 
-    function executeDelever(uint256 assets, address sender, bytes memory operationData) internal {
-        (MarketParams memory marketParams, uint256 collateralToSell, bytes memory swapData) =
-            abi.decode(operationData, (MarketParams, uint256, bytes));
-
-        IMorpho(BLUE).withdrawCollateral(marketParams, collateralToSell, sender, address(this));
+    function executeDelever(
+        uint256 repaidAssets,
+        MarketParams memory marketParams,
+        uint256 maxSpent,
+        bytes memory swapData
+    ) internal {
+        IMorpho(BLUE).withdrawCollateral(marketParams, maxSpent, initiator, address(this));
         (uint256 spent, uint256 received) =
-            swap(marketParams.collateralToken, marketParams.loanToken, collateralToSell, assets, swapData);
+            swap(marketParams.collateralToken, marketParams.loanToken, maxSpent, repaidAssets, swapData);
 
-        if (collateralToSell > spent) {
+        if (maxSpent > spent) {
             TokenLib.forceApproveMax(marketParams.collateralToken, BLUE);
-            IMorpho(BLUE).supplyCollateral(marketParams, collateralToSell - spent, sender, "");
+            IMorpho(BLUE).supplyCollateral(marketParams, maxSpent - spent, initiator, "");
         }
-        repaySurplus(marketParams, sender, received - assets);
+        repaySurplus(marketParams, received - repaidAssets);
     }
 
-    /// @dev Repays sender's debt with the surplus of loan assets, and sends what is left above the debt to sender.
+    /// @dev Repays initiator's debt with the surplus of loan assets, and sends what is left above the debt to initiator.
     /// @dev Accrues interest when needed.
-    function repaySurplus(MarketParams memory marketParams, address sender, uint256 surplus) internal {
+    function repaySurplus(MarketParams memory marketParams, uint256 surplus) internal {
         if (surplus > 0) {
-            uint256 borrowShares = IMorpho(BLUE).position(marketParams.id(), sender).borrowShares;
-            Market memory market = IMorpho(BLUE).market(marketParams.id());
+            Id id = marketParams.id();
+            uint256 borrowShares = IMorpho(BLUE).position(id, initiator).borrowShares;
+            Market memory market = IMorpho(BLUE).market(id);
             if (market.lastUpdate != block.timestamp) {
                 IMorpho(BLUE).accrueInterest(marketParams);
-                market = IMorpho(BLUE).market(marketParams.id());
+                market = IMorpho(BLUE).market(id);
             }
             uint256 debt = borrowShares.toAssetsUp(market.totalBorrowAssets, market.totalBorrowShares);
 
             if (surplus < debt) {
-                IMorpho(BLUE).repay(marketParams, surplus, 0, sender, "");
+                TokenLib.forceApproveMax(marketParams.loanToken, BLUE);
+                IMorpho(BLUE).repay(marketParams, surplus, 0, initiator, "");
             } else {
-                if (borrowShares > 0) IMorpho(BLUE).repay(marketParams, 0, borrowShares, sender, "");
-                SafeTransferLib.safeTransfer(marketParams.loanToken, sender, surplus - debt);
+                if (borrowShares > 0) {
+                    TokenLib.forceApproveMax(marketParams.loanToken, BLUE);
+                    IMorpho(BLUE).repay(marketParams, 0, borrowShares, initiator, "");
+                }
+                SafeTransferLib.safeTransfer(marketParams.loanToken, initiator, surplus - debt);
             }
         }
     }
 
-    function executeClose(uint256 assets, address sender, bytes memory operationData) internal {
-        (
-            MarketParams memory marketParams,
-            uint256 collateral,
-            uint256 maxCollateralIn,
-            uint256 minLoanOut,
-            bytes memory swapData
-        ) = abi.decode(operationData, (MarketParams, uint256, uint256, uint256, bytes));
-
-        IMorpho(BLUE).withdrawCollateral(marketParams, collateral, sender, address(this));
+    function executeClose(
+        uint256 repaidAssets,
+        MarketParams memory marketParams,
+        uint256 collateral,
+        uint256 maxSpent,
+        uint256 minReceived,
+        bytes memory swapData
+    ) internal {
+        // forge-lint: disable-next-line(reentrancy-no-eth) The helper is only called from locked entrypoints.
+        IMorpho(BLUE).withdrawCollateral(marketParams, collateral, initiator, address(this));
         (uint256 spent, uint256 received) =
-            swap(marketParams.collateralToken, marketParams.loanToken, maxCollateralIn, minLoanOut, swapData);
+            swap(marketParams.collateralToken, marketParams.loanToken, maxSpent, minReceived, swapData);
 
         if (collateral > spent) {
-            SafeTransferLib.safeTransfer(marketParams.collateralToken, sender, collateral - spent);
+            SafeTransferLib.safeTransfer(marketParams.collateralToken, initiator, collateral - spent);
         }
-        if (received > assets) {
-            SafeTransferLib.safeTransfer(marketParams.loanToken, sender, received - assets);
+        if (received > repaidAssets) {
+            SafeTransferLib.safeTransfer(marketParams.loanToken, initiator, received - repaidAssets);
         }
     }
 
@@ -361,13 +376,14 @@ contract ZeroExLeverageBundlesV1 is
     /// @dev Accrues interest when needed, then mirrors Blue's health check against maxLtv.
     function requireMaxLtv(MarketParams memory marketParams, address sender, uint256 maxLtv) internal {
         if (maxLtv != type(uint256).max) {
-            Position memory position = IMorpho(BLUE).position(marketParams.id(), sender);
+            Id id = marketParams.id();
+            Position memory position = IMorpho(BLUE).position(id, sender);
             if (position.borrowShares != 0) {
-                Market memory market = IMorpho(BLUE).market(marketParams.id());
+                Market memory market = IMorpho(BLUE).market(id);
                 if (market.lastUpdate != block.timestamp) {
                     // forge-lint: disable-next-line(reentrancy-no-eth) The helper is only called from locked entrypoints.
                     IMorpho(BLUE).accrueInterest(marketParams);
-                    market = IMorpho(BLUE).market(marketParams.id());
+                    market = IMorpho(BLUE).market(id);
                 }
                 uint256 borrowed =
                     uint256(position.borrowShares).toAssetsUp(market.totalBorrowAssets, market.totalBorrowShares);
@@ -379,15 +395,16 @@ contract ZeroExLeverageBundlesV1 is
         }
     }
 
-    /// @dev Approves AllowanceHolder for at most maxIn, and checks the balance deltas against maxIn and minOut.
-    function swap(address tokenIn, address tokenOut, uint256 maxIn, uint256 minOut, bytes memory swapData)
+    /// @dev Approves AllowanceHolder for at most maxSpent, and checks the balance deltas against maxSpent and minReceived.
+    function swap(address tokenIn, address tokenOut, uint256 maxSpent, uint256 minReceived, bytes memory swapData)
         internal
         returns (uint256 spent, uint256 received)
     {
         uint256 inBefore = IERC20(tokenIn).balanceOf(address(this));
         uint256 outBefore = IERC20(tokenOut).balanceOf(address(this));
 
-        TokenLib.safeApprove(tokenIn, ALLOWANCE_HOLDER, maxIn);
+        TokenLib.safeApprove(tokenIn, ALLOWANCE_HOLDER, maxSpent);
+        // forge-lint: disable-next-line(reentrancy-no-eth) The helper is only called from locked entrypoints.
         (bool success, bytes memory returnData) = ALLOWANCE_HOLDER.call(swapData);
         if (!success) {
             assembly ("memory-safe") {
@@ -397,11 +414,11 @@ contract ZeroExLeverageBundlesV1 is
         TokenLib.safeApprove(tokenIn, ALLOWANCE_HOLDER, 0);
 
         uint256 inAfter = IERC20(tokenIn).balanceOf(address(this));
-        spent = inBefore - inAfter;
-        require(spent <= maxIn, ExcessiveInput());
+        spent = inBefore.zeroFloorSub(inAfter);
+        require(spent <= maxSpent, ExcessiveInput());
 
         uint256 outAfter = IERC20(tokenOut).balanceOf(address(this));
         received = outAfter - outBefore;
-        require(received >= minOut, InsufficientOutput());
+        require(received >= minReceived, InsufficientOutput());
     }
 }
