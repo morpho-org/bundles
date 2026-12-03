@@ -12,13 +12,6 @@ methods {
     function _.flashLoan(address token, uint256 assets, bytes data) external => flashLoanCallback(calledContract, assets, data) expect void;
 }
 
-function pullFromReturnsUints(address from) returns (uint256, uint256) {
-    if (from != caller) pulledFromOther = true;
-    uint256 assets;
-    uint256 shares;
-    return (assets, shares);
-}
-
 function repayCallback(address blue, bytes data) returns (uint256, uint256) {
     uint256 assets;
     if (data.length > 0) {
