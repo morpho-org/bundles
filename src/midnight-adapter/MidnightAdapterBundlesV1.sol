@@ -10,30 +10,20 @@ import {TakeAmountsLib} from "../../lib/midnight/src/periphery/libraries/TakeAmo
 import {ConsumableUnitsLib} from "../../lib/midnight/src/periphery/libraries/ConsumableUnitsLib.sol";
 import {OfferFill} from "../midnight/interfaces/IMidnightBundlesV2.sol";
 import {IVaultV2} from "../../lib/vault-v2/src/interfaces/IVaultV2.sol";
-import {IMidnightAdapter} from "./interfaces/IMidnightAdapter.sol";
+import {IMidnightAdapter} from "../../lib/vault-v2/src/adapters/midnight/interfaces/IMidnightAdapter.sol";
 import {IMidnightAdapterBundlesV1} from "./interfaces/IMidnightAdapterBundlesV1.sol";
 
 /// @dev This contract enables Midnight batch-takes for a Vault V2 through its MidnightAdapter, including the withdrawal of repaid credit at face value.
 /// @dev msg.sender must be an allocator of the adapter's parent vault.
 /// @dev This contract must be an allocator of the vault beforehand.
 /// @dev The adapter must be a MidnightAdapter whose take returns the buyer and seller assets.
-/// @dev Because takes can make arbitrary calls, all entrypoints remain locked throughout the call to this contract.
 contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
     using UtilsLib for uint256;
 
     address public immutable MIDNIGHT;
 
-    bool internal transient locked;
-
     constructor(address _midnight) {
         MIDNIGHT = _midnight;
-    }
-
-    modifier nonReentrant() {
-        require(!locked, Reentrancy());
-        locked = true;
-        _;
-        locked = false;
     }
 
     /// EXTERNAL FUNCTIONS ///
@@ -57,11 +47,10 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
         bytes memory takerCallbackData,
         uint256 maxContinuousFee,
         uint256 deadline
-    ) external nonReentrant {
+    ) external {
         require(block.timestamp <= deadline, DeadlinePassed());
         require(IVaultV2(IMidnightAdapter(adapter).parentVault()).isAllocator(msg.sender), Unauthorized());
         // touchMarket to have the correct settlement fees.
-        // forge-lint: disable-next-line(reentrancy-no-eth) The entrypoint lock remains active.
         bytes32 id = IMidnight(MIDNIGHT).touchMarket(market);
 
         uint256 filledUnits;
@@ -77,7 +66,6 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
                 ConsumableUnitsLib.consumableUnits(MIDNIGHT, id, fill.offer),
                 fill.offer.reduceOnly ? credit(market, id, fill.offer.maker) : type(uint256).max
             );
-            // forge-lint: disable-next-item(reentrancy-no-eth) The entrypoint lock remains active through the take.
             try IMidnightAdapter(adapter).take(fill.offer, fill.ratifierData, unitsToTake, takerCallbackData) returns (
                 uint256 resBuyerAssets, uint256
             ) {
@@ -100,19 +88,17 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
         uint256 minSellerAssets,
         OfferFill[] memory offerFills,
         uint256 deadline
-    ) external nonReentrant {
+    ) external {
         require(block.timestamp <= deadline, DeadlinePassed());
         address vault = IMidnightAdapter(adapter).parentVault();
         require(IVaultV2(vault).isAllocator(msg.sender), Unauthorized());
         // touchMarket to have the correct settlement fees.
-        // forge-lint: disable-next-line(reentrancy-no-eth) The entrypoint lock remains active.
         bytes32 id = IMidnight(MIDNIGHT).touchMarket(market);
 
         uint256 currentCredit = credit(market, id, adapter);
         if (targetUnits == type(uint256).max) targetUnits = currentCredit;
 
         uint256 withdrawUnits = min(targetUnits, currentCredit, IMidnight(MIDNIGHT).withdrawable(id));
-        // forge-lint: disable-next-line(reentrancy-no-eth) The entrypoint lock remains active.
         if (withdrawUnits > 0) IVaultV2(vault).deallocate(adapter, abi.encode(market), withdrawUnits);
         uint256 filledUnits = withdrawUnits;
         uint256 filledSellerAssets = withdrawUnits;
@@ -127,7 +113,6 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
                 fill.offer.reduceOnly ? debt(id, fill.offer.maker) : type(uint256).max,
                 TakeAmountsLib.buyerAssetsToUnits(MIDNIGHT, id, fill.offer, buyerAssetsBound(id, fill.offer))
             );
-            // forge-lint: disable-next-item(reentrancy-no-eth) The entrypoint lock remains active through the take.
             try IMidnightAdapter(adapter).take(fill.offer, fill.ratifierData, unitsToTake, "") returns (
                 uint256, uint256 resSellerAssets
             ) {
@@ -151,11 +136,10 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
         bytes memory takerCallbackData,
         uint256 maxContinuousFee,
         uint256 deadline
-    ) external nonReentrant {
+    ) external {
         require(block.timestamp <= deadline, DeadlinePassed());
         require(IVaultV2(IMidnightAdapter(adapter).parentVault()).isAllocator(msg.sender), Unauthorized());
         // touchMarket to have the correct settlement fees.
-        // forge-lint: disable-next-line(reentrancy-no-eth) The entrypoint lock remains active.
         bytes32 id = IMidnight(MIDNIGHT).touchMarket(market);
 
         uint256 filledUnits;
@@ -171,7 +155,6 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
                 ConsumableUnitsLib.consumableUnits(MIDNIGHT, id, fill.offer),
                 fill.offer.reduceOnly ? credit(market, id, fill.offer.maker) : type(uint256).max
             );
-            // forge-lint: disable-next-item(reentrancy-no-eth) The entrypoint lock remains active through the take.
             try IMidnightAdapter(adapter).take(fill.offer, fill.ratifierData, unitsToTake, takerCallbackData) returns (
                 uint256 resBuyerAssets, uint256
             ) {
@@ -194,17 +177,15 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
         uint256 maxUnits,
         OfferFill[] memory offerFills,
         uint256 deadline
-    ) external nonReentrant {
+    ) external {
         require(block.timestamp <= deadline, DeadlinePassed());
         address vault = IMidnightAdapter(adapter).parentVault();
         require(IVaultV2(vault).isAllocator(msg.sender), Unauthorized());
         // touchMarket to have the correct settlement fees.
-        // forge-lint: disable-next-line(reentrancy-no-eth) The entrypoint lock remains active.
         bytes32 id = IMidnight(MIDNIGHT).touchMarket(market);
 
         uint256 withdrawUnits =
             min(targetSellerAssets, credit(market, id, adapter), IMidnight(MIDNIGHT).withdrawable(id));
-        // forge-lint: disable-next-line(reentrancy-no-eth) The entrypoint lock remains active.
         if (withdrawUnits > 0) IVaultV2(vault).deallocate(adapter, abi.encode(market), withdrawUnits);
         uint256 filledUnits = withdrawUnits;
         uint256 filledSellerAssets = withdrawUnits;
@@ -219,7 +200,6 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
                 fill.offer.reduceOnly ? debt(id, fill.offer.maker) : type(uint256).max,
                 TakeAmountsLib.buyerAssetsToUnits(MIDNIGHT, id, fill.offer, buyerAssetsBound(id, fill.offer))
             );
-            // forge-lint: disable-next-item(reentrancy-no-eth) The entrypoint lock remains active through the take.
             try IMidnightAdapter(adapter).take(fill.offer, fill.ratifierData, unitsToTake, "") returns (
                 uint256, uint256 resSellerAssets
             ) {

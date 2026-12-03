@@ -13,7 +13,6 @@ interface IMidnightAdapterBundlesV1 {
     error InconsistentMarket();
     error InconsistentSide();
     error OutOfOffers();
-    error Reentrancy();
     error SellerAssetsTooLow();
     error Unauthorized();
     error UnitsTooHigh();
