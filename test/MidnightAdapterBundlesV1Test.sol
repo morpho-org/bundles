@@ -22,32 +22,24 @@ import {IVaultV2} from "../lib/vault-v2/src/interfaces/IVaultV2.sol";
 import {IVaultV2Factory} from "../lib/vault-v2/src/interfaces/IVaultV2Factory.sol";
 import {MidnightAdapterBundlesV1} from "../src/midnight-adapter/MidnightAdapterBundlesV1.sol";
 import {IMidnightAdapterBundlesV1} from "../src/midnight-adapter/interfaces/IMidnightAdapterBundlesV1.sol";
-import {IMidnightAdapterBase} from "../lib/vault-v2/src/adapters/midnight/interfaces/IMidnightAdapter.sol";
+import {
+    IMidnightAdapter,
+    IMidnightAdapterBase
+} from "../lib/vault-v2/src/adapters/midnight/interfaces/IMidnightAdapter.sol";
+import {IMidnightAdapterFactory} from "../lib/vault-v2/src/adapters/midnight/interfaces/IMidnightAdapterFactory.sol";
 import {OfferFill} from "../src/midnight/interfaces/IMidnightBundlesV2.sol";
 
-/// @dev The parts of MidnightAdapter the tests use, typed with this repo's copy of Midnight's types.
-interface ITestMidnightAdapter {
-    function parentVault() external view returns (address);
-    function submit(bytes calldata data) external;
-    function increaseMaxTtm(uint256 newMaxTtm) external;
-    function increaseMaxNetSellRate(uint256 newMaxNetSellRate) external;
-    function increaseShortfallAllowance(uint256 allowanceIncrease) external;
-    function ids(Market memory market) external view returns (bytes32[] memory);
-    function decreaseMaxTtm(uint256 newMaxTtm) external;
-    function maxNetSellRate() external view returns (uint128);
-    function increaseMinNetBuyRate(uint256 newMinNetBuyRate) external;
-    function setForceSellable(bytes32 marketId) external;
-    function forceRemove(bytes32 marketId) external;
-    function shortfallAllowance() external view returns (uint128);
-}
+/// @dev Ratifier that only accepts the data it was built with.
+contract DataRatifier {
+    bytes32 internal immutable expected;
 
-interface ITestMidnightAdapterFactory {
-    function createMidnightAdapter(
-        address parentVault,
-        uint256[] calldata durations,
-        address enterGateFactory,
-        bytes32 preSalt
-    ) external returns (address);
+    constructor(bytes memory data) {
+        expected = keccak256(data);
+    }
+
+    function isRatified(Offer memory, bytes memory data, address) external view returns (bytes32) {
+        return keccak256(data) == expected ? CALLBACK_SUCCESS : bytes32(0);
+    }
 }
 
 /// @dev An adapter that names a real vault and does nothing on take.
@@ -105,9 +97,9 @@ abstract contract MidnightAdapterBundlesV1Setup is TokenTest {
 
     IMidnight internal midnight;
     IVaultV2Factory internal vaultFactory;
-    ITestMidnightAdapterFactory internal adapterFactory;
+    IMidnightAdapterFactory internal adapterFactory;
     IVaultV2 internal vault;
-    ITestMidnightAdapter internal adapter;
+    IMidnightAdapter internal adapter;
     MidnightAdapterBundlesV1 internal bundle;
     ITestToken internal loanToken;
     ITestToken internal collateralToken;
@@ -161,7 +153,7 @@ abstract contract MidnightAdapterBundlesV1Setup is TokenTest {
         buyTick = TickLib.priceToTick(0.99e18, DEFAULT_TICK_SPACING);
 
         vaultFactory = IVaultV2Factory(deployCode("VaultV2Factory.sol:VaultV2Factory"));
-        adapterFactory = ITestMidnightAdapterFactory(
+        adapterFactory = IMidnightAdapterFactory(
             deployCode("MidnightAdapterFactory.sol:MidnightAdapterFactory", abi.encode(address(midnight)))
         );
         bundle = new MidnightAdapterBundlesV1(address(midnight));
@@ -194,17 +186,16 @@ abstract contract MidnightAdapterBundlesV1Setup is TokenTest {
     /// @dev A real Vault V2 with a real MidnightAdapter, set up as in vault-v2's Midnight adapter integration test.
     function deployVaultWithAdapter(address _owner, address _curator, address _allocator, bytes32 salt)
         internal
-        returns (IVaultV2 _vault, ITestMidnightAdapter _adapter)
+        returns (IVaultV2 _vault, IMidnightAdapter _adapter)
     {
         _vault = IVaultV2(vaultFactory.createVaultV2(_owner, address(loanToken), salt));
         vm.prank(_owner);
         _vault.setCurator(_curator);
         // No duration caps: durations are empty.
-        _adapter = ITestMidnightAdapter(
-            adapterFactory.createMidnightAdapter(address(_vault), new uint256[](0), address(0), salt)
-        );
+        _adapter =
+            IMidnightAdapter(adapterFactory.createMidnightAdapter(address(_vault), new uint256[](0), address(0), salt));
 
-        submitAndExecAdapter(_adapter, abi.encodeCall(ITestMidnightAdapter.increaseMaxTtm, (365 days)));
+        submitAndExecAdapter(_adapter, abi.encodeCall(IMidnightAdapterBase.increaseMaxTtm, (365 days)));
         submitAndExec(_vault, abi.encodeCall(IVaultV2.addAdapter, (address(_adapter))));
         submitAndExec(_vault, abi.encodeCall(IVaultV2.setIsAllocator, (address(_adapter), true)));
         submitAndExec(_vault, abi.encodeCall(IVaultV2.setIsAllocator, (_allocator, true)));
@@ -242,7 +233,7 @@ abstract contract MidnightAdapterBundlesV1Setup is TokenTest {
         }
     }
 
-    function submitAndExecAdapter(ITestMidnightAdapter _adapter, bytes memory data) internal {
+    function submitAndExecAdapter(IMidnightAdapter _adapter, bytes memory data) internal {
         vm.prank(IVaultV2(_adapter.parentVault()).curator());
         _adapter.submit(data);
         (bool success, bytes memory returnData) = address(_adapter).call(data);
@@ -260,9 +251,9 @@ abstract contract MidnightAdapterBundlesV1Setup is TokenTest {
 
     /// @dev Lets the adapter sell at any price, as in vault-v2's setUpRealVault.
     function relaxSaleGuardrails() internal {
-        submitAndExecAdapter(adapter, abi.encodeCall(ITestMidnightAdapter.increaseMaxNetSellRate, (type(uint64).max)));
+        submitAndExecAdapter(adapter, abi.encodeCall(IMidnightAdapterBase.increaseMaxNetSellRate, (type(uint64).max)));
         submitAndExecAdapter(
-            adapter, abi.encodeCall(ITestMidnightAdapter.increaseShortfallAllowance, (type(uint128).max))
+            adapter, abi.encodeCall(IMidnightAdapterBase.increaseShortfallAllowance, (type(uint128).max))
         );
     }
 
@@ -879,14 +870,14 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
 
     /// @dev forceSellable is per market, so it rejects every offer of an order: the order reverts OutOfOffers.
     function testBuyForceSellableRejectsEveryOffer() public {
-        submitAndExecAdapter(adapter, abi.encodeCall(ITestMidnightAdapter.setForceSellable, (id)));
+        submitAndExecAdapter(adapter, abi.encodeCall(IMidnightAdapterBase.setForceSellable, (id)));
         vm.expectRevert(IMidnightAdapterBundlesV1.OutOfOffers.selector);
         buyWithAssets(allocator, 5_000e18, 0, twoSellFills(OFFER_UNITS));
     }
 
     /// @dev forceRemove is per market, so it rejects every offer of an order: the order reverts OutOfOffers.
     function testBuyForceRemovedRejectsEveryOffer() public {
-        submitAndExecAdapter(adapter, abi.encodeCall(ITestMidnightAdapter.forceRemove, (id)));
+        submitAndExecAdapter(adapter, abi.encodeCall(IMidnightAdapterBase.forceRemove, (id)));
         vm.expectRevert(IMidnightAdapterBundlesV1.OutOfOffers.selector);
         buyWithAssets(allocator, 5_000e18, 0, twoSellFills(OFFER_UNITS));
     }
@@ -896,7 +887,7 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
     function testSellSkipsMaxNetSellRate() public {
         buyWithAssets(allocator, 15_000e18, 0, twoSellFills(10_000e18));
         // About 31% a year: over 30 days, sales must pay at least ~0.975 per unit.
-        submitAndExecAdapter(adapter, abi.encodeCall(ITestMidnightAdapter.increaseMaxNetSellRate, (1e10)));
+        submitAndExecAdapter(adapter, abi.encodeCall(IMidnightAdapterBase.increaseMaxNetSellRate, (1e10)));
         OfferFill[] memory fills = pair(
             buyFillAt(bytes32(uint256(11)), 0.9e18, OFFER_UNITS), buyFillAt(bytes32(uint256(12)), 0.99e18, OFFER_UNITS)
         );
@@ -916,9 +907,9 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
 
     function testSellShortfallAllowanceExhaustedMidOrder() public {
         buyWithAssets(allocator, 15_000e18, 0, twoSellFills(10_000e18));
-        submitAndExecAdapter(adapter, abi.encodeCall(ITestMidnightAdapter.increaseMaxNetSellRate, (type(uint64).max)));
+        submitAndExecAdapter(adapter, abi.encodeCall(IMidnightAdapterBase.increaseMaxNetSellRate, (type(uint64).max)));
         // Selling 2k units bought at ~0.98 for ~0.9 costs a shortfall of ~160: the budget covers one such sale.
-        submitAndExecAdapter(adapter, abi.encodeCall(ITestMidnightAdapter.increaseShortfallAllowance, (200e18)));
+        submitAndExecAdapter(adapter, abi.encodeCall(IMidnightAdapterBase.increaseShortfallAllowance, (200e18)));
         OfferFill[] memory cheap =
             pair(buyFillAt(bytes32(uint256(11)), 0.9e18, 2_000e18), buyFillAt(bytes32(uint256(12)), 0.9e18, 2_000e18));
 
@@ -1552,5 +1543,72 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
 
         assertEq(takes.length, 1, "one take");
         assertEq(takes[0].units, 5_000e18, "uncapped");
+        assertEq(midnight.consumed(lender, fills[0].offer.group), 5_000e18, "from the offer whose bound reverted");
+    }
+
+    /// @dev A bound above uint128.max is capped before it is converted to units, which would overflow otherwise.
+    function testBuyerAssetsBoundAboveUint128IsCapped() public {
+        buyWithAssets(allocator, 15_000e18, 0, twoSellFills(10_000e18));
+        relaxSaleGuardrails();
+        OfferFill[] memory fills = boundedBuyFills(type(uint256).max, false);
+
+        sellWithUnits(5_000e18, fills);
+
+        assertEq(midnight.consumed(lender, fills[0].offer.group), 5_000e18, "first offer filled");
+    }
+
+    /// RATIFIER DATA ///
+
+    function dataRatified(OfferFill[] memory fills) internal returns (OfferFill[] memory) {
+        DataRatifier ratifier = new DataRatifier("data");
+        vm.prank(borrower);
+        midnight.setIsAuthorized(address(ratifier), true, borrower);
+        vm.prank(lender);
+        midnight.setIsAuthorized(address(ratifier), true, lender);
+        for (uint256 i; i < fills.length; i++) {
+            fills[i].offer.ratifier = address(ratifier);
+            fills[i].ratifierData = "data";
+        }
+        return fills;
+    }
+
+    /// @dev Each entry point forwards the fill's ratifier data: without it the ratifier refuses every take.
+    function testRatifierDataIsForwarded() public {
+        buyWithAssets(allocator, 5_000e18, 0, dataRatified(twoSellFills(10_000e18)));
+        OfferFill[] memory sellFills = dataRatified(twoSellFills(10_000e18));
+        vm.prank(allocator);
+        bundle.midnightAdapterBundlesV1BuyWithUnitsTarget(
+            address(adapter),
+            market,
+            5_000e18,
+            type(uint256).max,
+            sellFills,
+            abi.encode(address(0), bytes("")),
+            type(uint256).max,
+            vm.getBlockTimestamp()
+        );
+
+        relaxSaleGuardrails();
+        OfferFill[] memory buyFills = dataRatified(twoBuyFills(10_000e18));
+        vm.prank(allocator);
+        bundle.midnightAdapterBundlesV1SellWithAssetsTarget(
+            address(adapter), market, 1_000e18, type(uint256).max, buyFills, vm.getBlockTimestamp()
+        );
+        sellWithUnits(1_000e18, dataRatified(twoBuyFills(10_000e18)));
+    }
+
+    /// CREDIT AFTER FEE ACCRUAL ///
+
+    /// @dev Selling everything targets the credit net of the continuous fee accrued since the buy.
+    function testSellAllAfterContinuousFeeAccrual() public {
+        midnight.setMarketContinuousFee(id, 1000);
+        buyWithAssets(allocator, 15_000e18, 0, twoSellFills(10_000e18));
+        vm.warp(vm.getBlockTimestamp() + 7 days);
+        assertLt(creditOf(address(adapter)), midnight.credit(id, address(adapter)), "fee accrued");
+        relaxSaleGuardrails();
+
+        sellWithUnits(type(uint256).max, twoBuyFills(10_000e18));
+
+        assertEq(creditOf(address(adapter)), 0, "no credit left");
     }
 }
