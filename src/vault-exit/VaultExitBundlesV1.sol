@@ -169,7 +169,7 @@ contract VaultExitBundlesV1 is IVaultExitBundlesV1, IMorphoSupplyCallback, IMorp
 
     /// FORCE WITHDRAW VAULT V2 ///
 
-    /// @dev Withdraw from a Vault V2, even if the vault doesn't have enough idle and liquidity market assets.
+    /// @dev Withdraw from a Vault V2, even if the vault doesn't have enough idle and liquidity market assets, but still requires the vault roles to be cooperating.
     /// @dev Requires the adapter's markets to be liquid enough, otherwise the loop runs past the market list and reverts.
     /// @dev The sender must have given enough allowance over vault shares to this bundler, beforehand or via sharesPermit.
     /// @dev Starts by withdrawing everything the vault can pay without penalty: its idle assets and the liquidity available through the liquidity adapter.
