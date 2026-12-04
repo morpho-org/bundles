@@ -13,8 +13,8 @@ import {WAD} from "../../lib/midnight/src/libraries/ConstantsLib.sol";
 /// @dev Adapters of Vault V2 that are used with this contract must be either MorphoMarketV1AdapterV2 or MorphoVaultV1Adapter.
 /// @dev Inherits the token safety requirements of the vaults and their dependencies.
 /// @dev Unusable with tokens that revert on such a sequence: approve(..., 0); approve(..., type(uint256).max).
-/// @dev When using a Vault V2 with this contract, the sendAssetsGate must allow this contract to deposit assets. The gate can query the bundle's initiator through to the exposed transient variable.
-/// @dev When using a Vault V2 with this contract, the receiveAssetsGate must allow this contract to receive the withdrawn assets. The gate can query the bundle's initiator through to the exposed transient variable.
+/// @dev When using a Vault V2 with this contract, the sendAssetsGate must allow this contract to deposit assets. The gate can query the bundle's initiator through the exposed transient variable.
+/// @dev When using a Vault V2 with this contract, the receiveAssetsGate must allow this contract to receive the withdrawn assets. The gate can query the bundle's initiator through the exposed transient variable.
 /// @dev This contract can approve tokens to arbitrary addresses. This is safe because a token amount pulled is always fully spent in the same transaction, and because the only tokens pulled to this contract are owned by msg.sender.
 contract VaultBundlesV1 is IVaultBundlesV1 {
     using UtilsLib for uint256;
