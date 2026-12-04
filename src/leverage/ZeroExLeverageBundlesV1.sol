@@ -156,7 +156,7 @@ contract ZeroExLeverageBundlesV1 is
         requireMaxLtv(marketParams, msg.sender, maxLtv);
     }
 
-    /// @dev Repays all of msg.sender's borrow shares; in Blue's callback, withdraws all collateral and swaps up to maxSpent of collateral through 0x for at least minReceived.
+    /// @dev Repays all of msg.sender's borrow shares; in Blue's callback, withdraws all collateral and swaps at most maxSpent of collateral through 0x for at least minReceived.
     /// @dev The quote type is not enforced: maxSpent and minReceived are expected to be the quote's input cap and output floor.
     /// @dev To keep the collateral left after the repay, swapData is expected to be a 0x BUY quote with buyAmount = minReceived, and maxSellAmount = maxSpent.
     /// @dev To exit fully into loan assets, swapData is expected to be a 0x SELL quote with sellAmount = maxSpent = msg.sender's collateral and minBuyAmount = minReceived.
