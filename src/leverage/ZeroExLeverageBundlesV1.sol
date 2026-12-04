@@ -65,7 +65,7 @@ contract ZeroExLeverageBundlesV1 is
     /// @dev penaltyAssets is paid to the public allocator upfront from loanAssets. If penaltyAssets > loanAssets, the difference is flash loaned and repaid from maxBorrowAssets.
     /// @dev reallocations must be empty when maxBorrowAssets is zero.
     /// @dev All public reallocations execute unconditionally.
-    /// @dev The surplus of loan assets repays msg.sender's debt and the rest is sent to msg.sender; the collateral bought above minReceived is supplied for msg.sender.
+    /// @dev The surplus of loan assets repays msg.sender's debt and the rest is sent to msg.sender; the collateral surplus above minReceived is supplied for msg.sender.
     /// @dev With maxBorrowAssets > 0, the msg.sender must be healthy on Blue with maxBorrowAssets borrowed and collateralAssets + minReceived supplied, or else Blue reverts: the health check is performed before the surplus repays debt or is supplied as collateral.
     /// @dev The msg.sender must have approved this contract for collateralAssets and loanAssets, and authorized it on Blue when maxBorrowAssets > 0.
     /// @dev When msg.value is non-zero, it is wrapped using wrappedNative and transferred to msg.sender before the regular ERC20 pulls.
@@ -132,7 +132,7 @@ contract ZeroExLeverageBundlesV1 is
     /// @dev minReceived must be non-zero and must not exceed msg.sender's debt, or else Blue reverts.
     /// @dev The debt is repaid by assets: to repay all the debt or sell all the collateral, use Close.
     /// @dev Unsold collateral is supplied back; the loan assets received above minReceived repay the remaining debt, and the rest is sent to msg.sender.
-    /// @dev The msg.sender must be healthy on Blue with minReceived repaid and maxSpent withdrawn, or else Blue reverts: the health check is performed before loan surplus repays debt or the unsold collateral is supplied back..
+    /// @dev The msg.sender must be healthy on Blue with minReceived repaid and maxSpent withdrawn, or else Blue reverts: the health check is performed before loan surplus repays debt or the unsold collateral is supplied back.
     /// @dev The msg.sender must have authorized this contract on Blue.
     /// @dev maxLtv caps msg.sender's resulting LTV; type(uint256).max disables it.
     function zeroExLeverageBundlesV1Delever(
