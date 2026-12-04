@@ -132,7 +132,7 @@ contract ZeroExLeverageBundlesV1 is
     /// @dev minReceived must be non-zero and must not exceed msg.sender's debt, or else Blue reverts.
     /// @dev The debt is repaid by assets: to repay all the debt or sell all the collateral, use Close.
     /// @dev Unsold collateral is supplied back; the loan assets received above minReceived repay the remaining debt, and the rest is sent to msg.sender.
-    /// @dev The msg.sender must be healthy on Blue with minReceived repaid and maxSpent withdrawn, or else Blue reverts: the health check is performed before the surplus repays debt or is supplied as collateral.
+    /// @dev The msg.sender must be healthy on Blue with minReceived repaid and maxSpent withdrawn, or else Blue reverts: the health check is performed before loan surplus repays debt or the unsold collateral is supplied back..
     /// @dev The msg.sender must have authorized this contract on Blue.
     /// @dev maxLtv caps msg.sender's resulting LTV; type(uint256).max disables it.
     function zeroExLeverageBundlesV1Delever(
