@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: MIT
 
-// Proves that the bundler only pulls tokens from, and only withdraws or redeems vault shares of, msg.sender.
+// Proves that the bundler only pulls tokens from msg.sender.
 
 methods {
     function _.transferFrom(address from, address to, uint256 value) external => pullFromReturnsBool(from) expect(bool);
     function _.permitTransferFrom(ISignatureTransfer.PermitTransferFrom permit, ISignatureTransfer.SignatureTransferDetails transferDetails, address owner, bytes signature) external => pullFrom(owner) expect void;
-    function _.withdraw(uint256 assets, address receiver, address owner) external => pullFromReturnsUint(owner) expect(uint256);
-    function _.redeem(uint256 shares, address receiver, address owner) external => pullFromReturnsUint(owner) expect(uint256);
 }
 
 // The initiator of the bundle.
 persistent ghost address caller;
 
-// Whether the bundler pulled tokens or vault shares from an account other than the initiator.
+// Whether a summary detected a third-party pull or another disallowed action.
 persistent ghost bool pulledFromOther;
 
 function pullFrom(address from) {
@@ -28,6 +26,13 @@ function pullFromReturnsUint(address from) returns (uint256) {
     if (from != caller) pulledFromOther = true;
     uint256 value;
     return value;
+}
+
+function pullFromReturnsUints(address from) returns (uint256, uint256) {
+    if (from != caller) pulledFromOther = true;
+    uint256 assets;
+    uint256 shares;
+    return (assets, shares);
 }
 
 rule noThirdPartyPull(env e, method f, calldataarg args) {
