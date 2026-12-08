@@ -134,8 +134,6 @@ contract BlueBundlesV1IntegrationTest is TokenTest {
         vault.allocate(adapter, abi.encode(vaultMarketParams), VAULT_ASSETS);
 
         bundles = new BlueBundlesV1(address(morpho), address(publicAllocator));
-        vm.prank(user);
-        morpho.setAuthorization(address(bundles), true);
     }
 
     function testSupply() public {
@@ -152,10 +150,12 @@ contract BlueBundlesV1IntegrationTest is TokenTest {
         testSupply();
         uint256 shares = morpho.position(marketParams.id(), user).supplyShares;
         SignedAuthorization memory noSignedAuthorization;
-        vm.prank(user);
+        vm.startPrank(user);
+        morpho.setAuthorization(address(bundles), true);
         bundles.blueBundlesV1Withdraw(
             marketParams, 0, shares, noSignedAuthorization, new PublicAllocations[](0), 0, address(0), block.timestamp
         );
+        vm.stopPrank();
     }
 
     /// @dev The borrowed assets are reallocated from the vault's market.
@@ -174,6 +174,7 @@ contract BlueBundlesV1IntegrationTest is TokenTest {
         SignedAuthorization memory noSignedAuthorization;
         deal(address(collateralToken), user, COLLATERAL);
         vm.startPrank(user);
+        morpho.setAuthorization(address(bundles), true);
         safeApprove(collateralToken, address(bundles), COLLATERAL);
         bundles.blueBundlesV1SupplyCollateralAndBorrow(
             marketParams,
