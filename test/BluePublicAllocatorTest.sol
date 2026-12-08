@@ -24,6 +24,7 @@ import {BlueBundlesV1} from "../src/blue/BlueBundlesV1.sol";
 import {IBlueBundlesV1, SignedAuthorization, PublicAllocations} from "../src/blue/interfaces/IBlueBundlesV1.sol";
 import {TokenPermit} from "../src/libraries/TokenLib.sol";
 import {WETHMock} from "./BlueBundlesTest.sol";
+import {IBluePublicAllocatorConfig} from "./helpers/IBluePublicAllocatorConfig.sol";
 
 /// @dev Covers the public-allocator paths of the three Blue entrypoints that consume market liquidity: borrowing
 /// against fresh collateral, exiting a supply position, and migrating a borrow position.
@@ -806,24 +807,4 @@ contract BluePublicAllocatorTest is TokenTest {
             marketParams, assets, 0, _noAuthSig(), reallocations, 0, address(0), block.timestamp
         );
     }
-}
-
-/// @dev The rest of the allocator's surface, used only by this test: the setters it is configured through, and the errors it throws inside a reallocation, which bubble up through the bundler.
-interface IBluePublicAllocatorConfig {
-    error CannotPullFromMarket();
-    error InactiveAdapter();
-    error IncorrectPenalty();
-    error ZeroAbsoluteCap();
-
-    function setIsActiveAdapter(address vault, address adapter, bool newIsActiveAdapter) external;
-    function setAbsoluteCap(address vault, address adapter, MarketParams calldata marketParams, uint256 newAbsoluteCap)
-        external;
-    function setCanPullFromMarket(
-        address vault,
-        address adapter,
-        MarketParams calldata marketParams,
-        bool newCanPullFromMarket
-    ) external;
-    function setCanPullFromIdle(address vault, bool newCanPullFromIdle) external;
-    function setPenalty(address vault, uint64 newPenalty) external;
 }
