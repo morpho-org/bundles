@@ -149,8 +149,8 @@ contract BlueBundlesV1IntegrationTest is TokenTest {
     function testWithdraw() public {
         testSupply();
         uint256 shares = morpho.position(marketParams.id(), user).supplyShares;
-        SignedAuthorization memory noSignedAuthorization;
         vm.startPrank(user);
+        SignedAuthorization memory noSignedAuthorization;
         morpho.setAuthorization(address(bundles), true);
         bundles.blueBundlesV1Withdraw(
             marketParams, 0, shares, noSignedAuthorization, new PublicAllocations[](0), 0, address(0), block.timestamp
@@ -171,10 +171,10 @@ contract BlueBundlesV1IntegrationTest is TokenTest {
             assets: uint128(ASSETS),
             penalty: PENALTY
         });
-        SignedAuthorization memory noSignedAuthorization;
-        deal(address(collateralToken), user, COLLATERAL);
         vm.startPrank(user);
+        SignedAuthorization memory noSignedAuthorization;
         morpho.setAuthorization(address(bundles), true);
+        deal(address(collateralToken), user, COLLATERAL);
         safeApprove(collateralToken, address(bundles), COLLATERAL);
         bundles.blueBundlesV1SupplyCollateralAndBorrow(
             marketParams,
@@ -194,8 +194,9 @@ contract BlueBundlesV1IntegrationTest is TokenTest {
     function testRepayAndWithdrawCollateral() public {
         testSupplyCollateralAndBorrow();
         SignedAuthorization memory noSignedAuthorization;
-        deal(address(loanToken), user, ASSETS);
+        // Already authorized from testSupplyCollateralAndBorrow.
         vm.startPrank(user);
+        deal(address(loanToken), user, ASSETS);
         safeApprove(loanToken, address(bundles), ASSETS);
         bundles.blueBundlesV1RepayAndWithdrawCollateral(
             marketParams,
@@ -228,6 +229,7 @@ contract BlueBundlesV1IntegrationTest is TokenTest {
             penalty: PENALTY
         });
         SignedAuthorization memory noSignedAuthorization;
+        // Already authorized from testSupplyCollateralAndBorrow.
         vm.prank(user);
         bundles.blueBundlesV1MigrateBorrowPosition(
             marketParams, destMarketParams, 0.9e18, noSignedAuthorization, reallocations, 0, address(0), block.timestamp
