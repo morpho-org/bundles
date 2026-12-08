@@ -170,6 +170,7 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
     }
 
     /// @dev Same as testMakeBorrow, with the collateral sent as native tokens.
+    /// @dev The only test of this file that sends native tokens: it is there to test the wrapping path.
     function testMakeBorrowNative() public {
         Offer memory offer = _borrowOffer();
         offer.market = nativeMarket;
@@ -245,50 +246,6 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
             address(0),
             block.timestamp,
             address(0)
-        );
-    }
-
-    /// @dev Same as testSupplyCollateralAndSellWithUnitsTarget, with the collateral sent as native tokens.
-    function testSupplyNativeCollateralAndSell() public {
-        Offer memory offer = _lendOffer();
-        offer.market = nativeMarket;
-        vm.prank(lender);
-        bundles.midnightBundlesV2CancelAndMake(
-            blueMarket,
-            PARKED_ASSETS,
-            CALLBACK_SALT,
-            nativeMarket,
-            new CollateralTransfer[](0),
-            priceRatifier,
-            HashLib.hashPriceRatifierV1Offer(offer, address(0)),
-            0,
-            0,
-            0,
-            0,
-            bytes32(0),
-            bytes32(0),
-            new GroupCancellation[](0),
-            abi.encode(offer, address(0)),
-            block.timestamp,
-            address(0)
-        );
-
-        CollateralTransfer[] memory collateralSupplies = new CollateralTransfer[](1);
-        collateralSupplies[0] = CollateralTransfer({collateralIndex: 0, assets: 2 * UNITS});
-        OfferFill[] memory offerFills = _fills(offer);
-        vm.prank(borrower);
-        bundles.midnightBundlesV2SupplyCollateralAndSellWithUnitsTarget{value: 2 * UNITS}(
-            nativeMarket,
-            UNITS,
-            0,
-            false,
-            borrower,
-            collateralSupplies,
-            offerFills,
-            0,
-            address(0),
-            block.timestamp,
-            address(wrappedNative)
         );
     }
 

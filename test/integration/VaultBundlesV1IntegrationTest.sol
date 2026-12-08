@@ -128,6 +128,7 @@ contract VaultBundlesV1IntegrationTest is TokenTest {
         vm.stopPrank();
     }
 
+    /// @dev The only test of this file that sends native tokens: it is there to test the wrapping path.
     function testDepositNativeVaultV2() public {
         vm.deal(user, ASSETS);
         vm.prank(user);

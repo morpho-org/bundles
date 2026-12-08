@@ -167,6 +167,7 @@ contract ZeroExLeverageBundlesV1IntegrationTest is TokenTest {
     }
 
     /// @dev Same as testLever, with the user's collateral sent as native tokens.
+    /// @dev The only test of this file that sends native tokens: it is there to test the wrapping path.
     function testLeverNative() public {
         PublicAllocations[] memory reallocations = new PublicAllocations[](1);
         reallocations[0] = PublicAllocations({

@@ -46,8 +46,6 @@ contract BlueBundlesV1IntegrationTest is TokenTest {
     MarketParams internal destMarketParams;
     /// @dev The market that the vault's assets are allocated to.
     MarketParams internal vaultMarketParams;
-    /// @dev Same as marketParams, with the wrapped-native token as collateral.
-    MarketParams internal nativeCollateralMarketParams;
     /// @dev A market with the wrapped-native token as loan token.
     MarketParams internal nativeLoanMarketParams;
 
@@ -87,22 +85,13 @@ contract BlueBundlesV1IntegrationTest is TokenTest {
         morpho.createMarket(marketParams);
         morpho.createMarket(destMarketParams);
         morpho.createMarket(vaultMarketParams);
-        address wrappedNative = address(new WETHMock());
-        nativeCollateralMarketParams = MarketParams({
-            loanToken: address(loanToken),
-            collateralToken: wrappedNative,
-            oracle: address(oracle),
-            irm: address(0),
-            lltv: 0.8e18
-        });
         nativeLoanMarketParams = MarketParams({
-            loanToken: wrappedNative,
+            loanToken: address(new WETHMock()),
             collateralToken: address(collateralToken),
             oracle: address(oracle),
             irm: address(0),
             lltv: 0.8e18
         });
-        morpho.createMarket(nativeCollateralMarketParams);
         morpho.createMarket(nativeLoanMarketParams);
 
         IVaultV2Factory vaultFactory = IVaultV2Factory(deployCode("VaultV2Factory.sol:VaultV2Factory"));
@@ -127,14 +116,11 @@ contract BlueBundlesV1IntegrationTest is TokenTest {
         _increaseCaps(abi.encode("this/marketParams", adapter, marketParams));
         _increaseCaps(abi.encode("this/marketParams", adapter, destMarketParams));
         _increaseCaps(abi.encode("this/marketParams", adapter, vaultMarketParams));
-        _increaseCaps(abi.encode("collateralToken", wrappedNative));
-        _increaseCaps(abi.encode("this/marketParams", adapter, nativeCollateralMarketParams));
         vm.startPrank(allocator);
         vault.setMaxRate(MAX_MAX_RATE);
         publicAllocator.setIsActiveAdapter(address(vault), adapter, true);
         publicAllocator.setAbsoluteCap(address(vault), adapter, marketParams, type(uint128).max);
         publicAllocator.setAbsoluteCap(address(vault), adapter, destMarketParams, type(uint128).max);
-        publicAllocator.setAbsoluteCap(address(vault), adapter, nativeCollateralMarketParams, type(uint128).max);
         publicAllocator.setCanPullFromMarket(address(vault), adapter, vaultMarketParams, true);
         publicAllocator.setPenalty(address(vault), PENALTY);
         vm.stopPrank();
@@ -247,6 +233,7 @@ contract BlueBundlesV1IntegrationTest is TokenTest {
         );
     }
 
+    /// @dev The only test of this file that sends native tokens: it is there to test the wrapping path.
     function testSupplyNative() public {
         vm.deal(user, ASSETS);
         vm.prank(user);
@@ -258,72 +245,6 @@ contract BlueBundlesV1IntegrationTest is TokenTest {
             address(0),
             block.timestamp
         );
-    }
-
-    /// @dev Same as testSupplyCollateralAndBorrow, with the collateral sent as native tokens.
-    function testSupplyNativeCollateralAndBorrow() public {
-        PublicAllocations[] memory reallocations = new PublicAllocations[](1);
-        reallocations[0] = PublicAllocations({
-            vault: address(vault),
-            adapter: adapter,
-            marketParams: nativeCollateralMarketParams,
-            fromIdle: false,
-            sourceAdapter: adapter,
-            sourceMarketParams: vaultMarketParams,
-            assets: uint128(ASSETS),
-            penalty: PENALTY
-        });
-        SignedAuthorization memory noSignedAuthorization;
-        vm.deal(user, COLLATERAL);
-        vm.prank(user);
-        bundles.blueBundlesV1SupplyCollateralAndBorrow{value: COLLATERAL}(
-            nativeCollateralMarketParams,
-            COLLATERAL,
-            ASSETS,
-            0.8e18,
-            TokenPermit({kind: PermitKind.None, data: ""}),
-            noSignedAuthorization,
-            reallocations,
-            0,
-            address(0),
-            block.timestamp
-        );
-    }
-
-    /// @dev The user borrows half of the wrapped-native tokens it supplied, then repays all its debt by sending twice as many native tokens: the remainder is sent back as native tokens.
-    function testRepayNativeAndWithdrawCollateral() public {
-        testSupplyNative();
-        SignedAuthorization memory noSignedAuthorization;
-        deal(address(collateralToken), user, COLLATERAL);
-        vm.deal(user, ASSETS);
-        vm.startPrank(user);
-        safeApprove(collateralToken, address(bundles), COLLATERAL);
-        bundles.blueBundlesV1SupplyCollateralAndBorrow(
-            nativeLoanMarketParams,
-            COLLATERAL,
-            ASSETS / 2,
-            0.8e18,
-            TokenPermit({kind: PermitKind.None, data: ""}),
-            noSignedAuthorization,
-            new PublicAllocations[](0),
-            0,
-            address(0),
-            block.timestamp
-        );
-        bundles.blueBundlesV1RepayAndWithdrawCollateral{value: ASSETS}(
-            nativeLoanMarketParams,
-            0,
-            type(uint256).max,
-            ASSETS,
-            COLLATERAL,
-            0.8e18,
-            TokenPermit({kind: PermitKind.None, data: ""}),
-            noSignedAuthorization,
-            0,
-            address(0),
-            block.timestamp
-        );
-        vm.stopPrank();
     }
 
     function _submitAndSet(bytes memory data) internal {
