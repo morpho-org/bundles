@@ -97,8 +97,8 @@ contract VaultBundlesV1IntegrationTest is TokenTest {
     }
 
     function testDepositVaultV1() public {
-        deal(address(loanToken), user, ASSETS);
         vm.startPrank(user);
+        deal(address(loanToken), user, ASSETS);
         safeApprove(loanToken, address(bundles), ASSETS);
         bundles.vaultBundlesV1Deposit(
             address(vaultV1),
@@ -113,8 +113,8 @@ contract VaultBundlesV1IntegrationTest is TokenTest {
     }
 
     function testDepositVaultV2() public {
-        deal(address(loanToken), user, ASSETS);
         vm.startPrank(user);
+        deal(address(loanToken), user, ASSETS);
         safeApprove(loanToken, address(bundles), ASSETS);
         bundles.vaultBundlesV1Deposit(
             address(vaultV2),
