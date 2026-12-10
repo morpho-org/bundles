@@ -251,6 +251,6 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
 
     /// @dev Returns min(x, y, z, w, v).
     function min(uint256 x, uint256 y, uint256 z, uint256 w, uint256 v) internal pure returns (uint256) {
-        return UtilsLib.min(min(x, y, z, w), v);
+        return UtilsLib.min(min(x, y, z), UtilsLib.min(w, v));
     }
 }
