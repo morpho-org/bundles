@@ -4,15 +4,21 @@ pragma solidity 0.8.34;
 
 import {IMidnight, Market, Offer} from "../../lib/vault-v2/lib/midnight/src/interfaces/IMidnight.sol";
 import {IBuyerAssetsBound} from "../../lib/vault-v2/lib/midnight/src/interfaces/ICallbacks.sol";
+import {
+    SET_IS_ROOT_RATIFIED_SUCCESS
+} from "../../lib/vault-v2/lib/midnight/src/ratifiers/interfaces/IRatifiersV1Common.sol";
 import {UtilsLib} from "../../lib/vault-v2/lib/midnight/src/libraries/UtilsLib.sol";
 import {IdLib} from "../../lib/vault-v2/lib/midnight/src/libraries/IdLib.sol";
 import {TakeAmountsLib} from "../../lib/vault-v2/lib/midnight/src/periphery/libraries/TakeAmountsLib.sol";
 import {ConsumableUnitsLib} from "../../lib/vault-v2/lib/midnight/src/periphery/libraries/ConsumableUnitsLib.sol";
 import {IVaultV2} from "../../lib/vault-v2/src/interfaces/IVaultV2.sol";
 import {IMidnightAdapter} from "../../lib/vault-v2/src/adapters/midnight/interfaces/IMidnightAdapter.sol";
+import {
+    IMidnightAdapterPriceRatifierV1
+} from "../../lib/vault-v2/src/adapters/midnight/ratifiers/interfaces/IMidnightAdapterPriceRatifierV1.sol";
 import {IMidnightAdapterBundlesV1, OfferFill} from "./interfaces/IMidnightAdapterBundlesV1.sol";
 
-/// @dev This contract enables Midnight batch-takes for a Vault V2 through its MidnightAdapter, including the withdrawal of repaid credit at face value.
+/// @dev This contract enables Midnight offer creation and batch-takes for a Vault V2 through its MidnightAdapter, including the withdrawal of repaid credit at face value.
 /// @dev msg.sender must be an allocator of the adapter's parent vault.
 /// @dev This contract must be an allocator of the vault beforehand.
 /// @dev The adapter must be a MidnightAdapter whose take returns the buyer and seller assets.
@@ -20,12 +26,41 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
     using UtilsLib for uint256;
 
     address public immutable MIDNIGHT;
+    address public immutable LOG;
 
-    constructor(address _midnight) {
+    constructor(address _midnight, address _log) {
         MIDNIGHT = _midnight;
+        LOG = _log;
     }
 
-    /// EXTERNAL FUNCTIONS ///
+    /// MAKE-SIDE EXTERNAL FUNCTIONS ///
+
+    /// @dev Activates newRoot on the sub-ratifier for the adapter and publishes payload.
+    /// @dev Supports MidnightAdapterPriceRatifierV1 and MidnightAdapterRateRatifierV1.
+    /// @dev The adapter must enable the sub-ratifier before the offers can be taken.
+    /// @dev The payload posted to LOG is not validated against any on-chain state or bundle inputs.
+    function midnightAdapterBundlesV1Make(
+        address adapter,
+        address subRatifier,
+        bytes32 newRoot,
+        bytes memory payload,
+        uint256 deadline
+    ) external {
+        require(block.timestamp <= deadline, DeadlinePassed());
+        require(IVaultV2(IMidnightAdapter(adapter).parentVault()).isAllocator(msg.sender), Unauthorized());
+        bytes32 res =
+            IMidnightAdapterPriceRatifierV1(subRatifier).setIsRootRatified(adapter, newRoot, true, address(this));
+        require(res == SET_IS_ROOT_RATIFIED_SUCCESS, InvalidRatifierResponse());
+
+        (bool success, bytes memory returndata) = LOG.call(payload);
+        if (!success) {
+            assembly ("memory-safe") {
+                revert(add(returndata, 0x20), mload(returndata))
+            }
+        }
+    }
+
+    /// TAKE-SIDE EXTERNAL FUNCTIONS ///
 
     // Only touched offers are checked to point to the given market.
     // The buy/sell functions below skip the offer if the take reverted. This avoids reverting the whole call when other offers passed as argument still have liquidity.

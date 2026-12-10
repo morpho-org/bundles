@@ -8,6 +8,7 @@ import {IMidnight} from "../lib/vault-v2/lib/midnight/src/interfaces/IMidnight.s
 import {UtilsLib} from "../lib/vault-v2/lib/midnight/src/libraries/UtilsLib.sol";
 import {EventsLib} from "../lib/vault-v2/lib/midnight/src/libraries/EventsLib.sol";
 import {TickLib} from "../lib/vault-v2/lib/midnight/src/libraries/TickLib.sol";
+import {Log} from "../lib/vault-v2/lib/midnight/src/periphery/log/Log.sol";
 import {
     CALLBACK_SUCCESS,
     WAD,
@@ -100,6 +101,7 @@ abstract contract MidnightAdapterBundlesV1Setup is TokenTest {
     IVaultV2 internal vault;
     IMidnightAdapter internal adapter;
     MidnightAdapterBundlesV1 internal bundle;
+    Log internal offerLog;
     ITestToken internal loanToken;
     ITestToken internal collateralToken;
     Oracle internal oracle;
@@ -155,8 +157,10 @@ abstract contract MidnightAdapterBundlesV1Setup is TokenTest {
         adapterFactory = IMidnightAdapterFactory(
             deployCode("MidnightAdapterFactory.sol:MidnightAdapterFactory", abi.encode(address(midnight)))
         );
-        bundle = new MidnightAdapterBundlesV1(address(midnight));
+        offerLog = new Log();
+        bundle = new MidnightAdapterBundlesV1(address(midnight), address(offerLog));
         assertEq(bundle.MIDNIGHT(), address(midnight));
+        assertEq(bundle.LOG(), address(offerLog));
 
         (vault, adapter) = deployVaultWithAdapter(owner, curator, allocator, bytes32(0));
         submitAndExec(vault, abi.encodeCall(IVaultV2.setIsAllocator, (address(bundle), true)));
