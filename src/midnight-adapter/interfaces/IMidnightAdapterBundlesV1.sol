@@ -2,8 +2,13 @@
 // Copyright (c) 2026 Morpho Association
 pragma solidity >=0.8.0;
 
-import {Market} from "../../../lib/midnight/src/interfaces/IMidnight.sol";
-import {OfferFill} from "../../midnight/interfaces/IMidnightBundlesV2.sol";
+import {Market, Offer} from "../../../lib/vault-v2/lib/midnight/src/interfaces/IMidnight.sol";
+
+struct OfferFill {
+    Offer offer;
+    bytes ratifierData;
+    uint256 units;
+}
 
 interface IMidnightAdapterBundlesV1 {
     /// ERRORS ///

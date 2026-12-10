@@ -2,10 +2,13 @@
 // Copyright (c) 2026 Morpho Association
 pragma solidity ^0.8.0;
 
-import {TickLib} from "../lib/midnight/src/libraries/TickLib.sol";
-import {DEFAULT_TICK_SPACING} from "../lib/midnight/src/libraries/ConstantsLib.sol";
+import {Market as V2Market} from "../lib/midnight/src/interfaces/IMidnight.sol";
+import {Market} from "../lib/vault-v2/lib/midnight/src/interfaces/IMidnight.sol";
+import {TickLib} from "../lib/vault-v2/lib/midnight/src/libraries/TickLib.sol";
+import {DEFAULT_TICK_SPACING} from "../lib/vault-v2/lib/midnight/src/libraries/ConstantsLib.sol";
 import {MidnightBundlesV2} from "../src/midnight/MidnightBundlesV2.sol";
-import {OfferFill, CollateralTransfer} from "../src/midnight/interfaces/IMidnightBundlesV2.sol";
+import {OfferFill as V2OfferFill, CollateralTransfer} from "../src/midnight/interfaces/IMidnightBundlesV2.sol";
+import {OfferFill} from "../src/midnight-adapter/interfaces/IMidnightAdapterBundlesV1.sol";
 import {MidnightAdapterBundlesV1Setup} from "./MidnightAdapterBundlesV1Test.sol";
 
 contract BlueBuyCallbackFactoryStubForDifferential {
@@ -52,6 +55,14 @@ contract MidnightAdapterBundlesV1DifferentialTest is MidnightAdapterBundlesV1Set
         vm.stopPrank();
     }
 
+    function toV2Market(Market memory m) internal pure returns (V2Market memory) {
+        return abi.decode(abi.encode(m), (V2Market));
+    }
+
+    function toV2Fills(OfferFill[] memory offerFills) internal pure returns (V2OfferFill[] memory) {
+        return abi.decode(abi.encode(offerFills), (V2OfferFill[]));
+    }
+
     function fills(uint256 price, bool buyOffers) internal view returns (OfferFill[] memory offerFills) {
         offerFills = buyOffers ? twoBuyFills(10_000e18) : twoSellFills(10_000e18);
         uint256 tick = TickLib.priceToTick(price, DEFAULT_TICK_SPACING);
@@ -66,12 +77,12 @@ contract MidnightAdapterBundlesV1DifferentialTest is MidnightAdapterBundlesV1Set
         userFill[0].offer.tick = TickLib.priceToTick(0.5e18, DEFAULT_TICK_SPACING);
         vm.prank(user);
         bundleV2.midnightBundlesV2BuyWithUnitsTargetAndWithdrawCollateral(
-            market,
+            toV2Market(market),
             15_000e18,
             1e26,
             false,
             false,
-            userFill,
+            toV2Fills(userFill),
             new CollateralTransfer[](0),
             address(0),
             0,
@@ -118,12 +129,12 @@ contract MidnightAdapterBundlesV1DifferentialTest is MidnightAdapterBundlesV1Set
         vm.recordLogs();
         vm.prank(user);
         bundleV2.midnightBundlesV2BuyWithAssetsTargetAndWithdrawCollateral(
-            market,
+            toV2Market(market),
             target,
             0,
             false,
             false,
-            offerFills,
+            toV2Fills(offerFills),
             new CollateralTransfer[](0),
             address(0),
             0,
@@ -149,13 +160,13 @@ contract MidnightAdapterBundlesV1DifferentialTest is MidnightAdapterBundlesV1Set
         vm.recordLogs();
         vm.prank(user);
         bundleV2.midnightBundlesV2BuyWithUnitsTargetAndWithdrawCollateral(
-            market,
+            toV2Market(market),
             target,
             // V2 pulls maxBuyerAssets up front and refunds the rest.
             1e26,
             false,
             false,
-            offerFills,
+            toV2Fills(offerFills),
             new CollateralTransfer[](0),
             address(0),
             0,
@@ -193,13 +204,13 @@ contract MidnightAdapterBundlesV1DifferentialTest is MidnightAdapterBundlesV1Set
         vm.recordLogs();
         vm.prank(user);
         bundleV2.midnightBundlesV2SupplyCollateralAndSellWithAssetsTarget(
-            market,
+            toV2Market(market),
             target,
             type(uint256).max,
             false,
             user,
             new CollateralTransfer[](0),
-            offerFills,
+            toV2Fills(offerFills),
             0,
             address(0),
             vm.getBlockTimestamp(),
@@ -229,13 +240,13 @@ contract MidnightAdapterBundlesV1DifferentialTest is MidnightAdapterBundlesV1Set
         vm.recordLogs();
         vm.prank(user);
         bundleV2.midnightBundlesV2SupplyCollateralAndSellWithUnitsTarget(
-            market,
+            toV2Market(market),
             target,
             0,
             false,
             user,
             new CollateralTransfer[](0),
-            offerFills,
+            toV2Fills(offerFills),
             0,
             address(0),
             vm.getBlockTimestamp(),
@@ -291,13 +302,13 @@ contract MidnightAdapterBundlesV1DifferentialTest is MidnightAdapterBundlesV1Set
         vm.recordLogs();
         vm.prank(user);
         bundleV2.midnightBundlesV2SupplyCollateralAndSellWithUnitsTarget(
-            market,
+            toV2Market(market),
             target,
             0,
             false,
             user,
             new CollateralTransfer[](0),
-            offerFills,
+            toV2Fills(offerFills),
             0,
             address(0),
             vm.getBlockTimestamp(),
@@ -335,13 +346,13 @@ contract MidnightAdapterBundlesV1DifferentialTest is MidnightAdapterBundlesV1Set
         vm.recordLogs();
         vm.prank(user);
         bundleV2.midnightBundlesV2SupplyCollateralAndSellWithAssetsTarget(
-            market,
+            toV2Market(market),
             target,
             type(uint256).max,
             false,
             user,
             new CollateralTransfer[](0),
-            offerFills,
+            toV2Fills(offerFills),
             0,
             address(0),
             vm.getBlockTimestamp(),

@@ -2,14 +2,18 @@
 // Copyright (c) 2026 Morpho Association
 pragma solidity ^0.8.0;
 
-import {Offer} from "../lib/midnight/src/interfaces/IMidnight.sol";
-import {UtilsLib} from "../lib/midnight/src/libraries/UtilsLib.sol";
-import {TickLib, MAX_TICK} from "../lib/midnight/src/libraries/TickLib.sol";
-import {WAD, CBP, DEFAULT_TICK_SPACING, maxSettlementFee} from "../lib/midnight/src/libraries/ConstantsLib.sol";
-import {TakeAmountsLib} from "../lib/midnight/src/periphery/libraries/TakeAmountsLib.sol";
-import {ConsumableUnitsLib} from "../lib/midnight/src/periphery/libraries/ConsumableUnitsLib.sol";
-import {IMidnightAdapterBundlesV1} from "../src/midnight-adapter/interfaces/IMidnightAdapterBundlesV1.sol";
-import {OfferFill} from "../src/midnight/interfaces/IMidnightBundlesV2.sol";
+import {Offer} from "../lib/vault-v2/lib/midnight/src/interfaces/IMidnight.sol";
+import {UtilsLib} from "../lib/vault-v2/lib/midnight/src/libraries/UtilsLib.sol";
+import {TickLib, MAX_TICK} from "../lib/vault-v2/lib/midnight/src/libraries/TickLib.sol";
+import {
+    WAD,
+    CBP,
+    DEFAULT_TICK_SPACING,
+    maxSettlementFee
+} from "../lib/vault-v2/lib/midnight/src/libraries/ConstantsLib.sol";
+import {TakeAmountsLib} from "../lib/vault-v2/lib/midnight/src/periphery/libraries/TakeAmountsLib.sol";
+import {ConsumableUnitsLib} from "../lib/vault-v2/lib/midnight/src/periphery/libraries/ConsumableUnitsLib.sol";
+import {IMidnightAdapterBundlesV1, OfferFill} from "../src/midnight-adapter/interfaces/IMidnightAdapterBundlesV1.sol";
 import {MidnightAdapterBundlesV1Setup} from "./MidnightAdapterBundlesV1Test.sol";
 
 /// @dev Rounding and boundary tests of the four entry points, with fuzzed tick, settlement fees, time to maturity,

@@ -2,16 +2,15 @@
 // Copyright (c) 2026 Morpho Association
 pragma solidity 0.8.34;
 
-import {IMidnight, Market, Offer} from "../../lib/midnight/src/interfaces/IMidnight.sol";
-import {IBuyerAssetsBound} from "../../lib/midnight/src/interfaces/ICallbacks.sol";
-import {UtilsLib} from "../../lib/midnight/src/libraries/UtilsLib.sol";
-import {IdLib} from "../../lib/midnight/src/libraries/IdLib.sol";
-import {TakeAmountsLib} from "../../lib/midnight/src/periphery/libraries/TakeAmountsLib.sol";
-import {ConsumableUnitsLib} from "../../lib/midnight/src/periphery/libraries/ConsumableUnitsLib.sol";
-import {OfferFill} from "../midnight/interfaces/IMidnightBundlesV2.sol";
+import {IMidnight, Market, Offer} from "../../lib/vault-v2/lib/midnight/src/interfaces/IMidnight.sol";
+import {IBuyerAssetsBound} from "../../lib/vault-v2/lib/midnight/src/interfaces/ICallbacks.sol";
+import {UtilsLib} from "../../lib/vault-v2/lib/midnight/src/libraries/UtilsLib.sol";
+import {IdLib} from "../../lib/vault-v2/lib/midnight/src/libraries/IdLib.sol";
+import {TakeAmountsLib} from "../../lib/vault-v2/lib/midnight/src/periphery/libraries/TakeAmountsLib.sol";
+import {ConsumableUnitsLib} from "../../lib/vault-v2/lib/midnight/src/periphery/libraries/ConsumableUnitsLib.sol";
 import {IVaultV2} from "../../lib/vault-v2/src/interfaces/IVaultV2.sol";
 import {IMidnightAdapter} from "../../lib/vault-v2/src/adapters/midnight/interfaces/IMidnightAdapter.sol";
-import {IMidnightAdapterBundlesV1} from "./interfaces/IMidnightAdapterBundlesV1.sol";
+import {IMidnightAdapterBundlesV1, OfferFill} from "./interfaces/IMidnightAdapterBundlesV1.sol";
 
 /// @dev This contract enables Midnight batch-takes for a Vault V2 through its MidnightAdapter, including the withdrawal of repaid credit at face value.
 /// @dev msg.sender must be an allocator of the adapter's parent vault.

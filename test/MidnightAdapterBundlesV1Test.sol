@@ -3,31 +3,30 @@
 pragma solidity ^0.8.0;
 
 import {Vm} from "../lib/forge-std/src/Test.sol";
-import {Market, Offer, CollateralParams} from "../lib/midnight/src/interfaces/IMidnight.sol";
-import {IMidnight} from "../lib/midnight/src/interfaces/IMidnight.sol";
-import {UtilsLib} from "../lib/midnight/src/libraries/UtilsLib.sol";
-import {EventsLib} from "../lib/midnight/src/libraries/EventsLib.sol";
-import {TickLib} from "../lib/midnight/src/libraries/TickLib.sol";
+import {Market, Offer, CollateralParams} from "../lib/vault-v2/lib/midnight/src/interfaces/IMidnight.sol";
+import {IMidnight} from "../lib/vault-v2/lib/midnight/src/interfaces/IMidnight.sol";
+import {UtilsLib} from "../lib/vault-v2/lib/midnight/src/libraries/UtilsLib.sol";
+import {EventsLib} from "../lib/vault-v2/lib/midnight/src/libraries/EventsLib.sol";
+import {TickLib} from "../lib/vault-v2/lib/midnight/src/libraries/TickLib.sol";
 import {
     CALLBACK_SUCCESS,
     WAD,
     ORACLE_PRICE_SCALE,
     DEFAULT_TICK_SPACING,
     maxSettlementFee
-} from "../lib/midnight/src/libraries/ConstantsLib.sol";
+} from "../lib/vault-v2/lib/midnight/src/libraries/ConstantsLib.sol";
 import {ITestToken, TokenTest} from "./helpers/TokenTest.sol";
-import {Oracle} from "../lib/midnight/test/helpers/Oracle.sol";
-import {DummyRatifier} from "../lib/midnight/test/helpers/DummyRatifier.sol";
+import {Oracle} from "../lib/vault-v2/lib/midnight/test/helpers/Oracle.sol";
+import {DummyRatifier} from "../lib/vault-v2/lib/midnight/test/helpers/DummyRatifier.sol";
 import {IVaultV2} from "../lib/vault-v2/src/interfaces/IVaultV2.sol";
 import {IVaultV2Factory} from "../lib/vault-v2/src/interfaces/IVaultV2Factory.sol";
 import {MidnightAdapterBundlesV1} from "../src/midnight-adapter/MidnightAdapterBundlesV1.sol";
-import {IMidnightAdapterBundlesV1} from "../src/midnight-adapter/interfaces/IMidnightAdapterBundlesV1.sol";
+import {IMidnightAdapterBundlesV1, OfferFill} from "../src/midnight-adapter/interfaces/IMidnightAdapterBundlesV1.sol";
 import {
     IMidnightAdapter,
     IMidnightAdapterBase
 } from "../lib/vault-v2/src/adapters/midnight/interfaces/IMidnightAdapter.sol";
 import {IMidnightAdapterFactory} from "../lib/vault-v2/src/adapters/midnight/interfaces/IMidnightAdapterFactory.sol";
-import {OfferFill} from "../src/midnight/interfaces/IMidnightBundlesV2.sol";
 
 /// @dev Ratifier that only accepts the data it was built with.
 contract DataRatifier {
@@ -196,6 +195,7 @@ abstract contract MidnightAdapterBundlesV1Setup is TokenTest {
             IMidnightAdapter(adapterFactory.createMidnightAdapter(address(_vault), new uint256[](0), address(0), salt));
 
         submitAndExecAdapter(_adapter, abi.encodeCall(IMidnightAdapterBase.increaseMaxTtm, (365 days)));
+        submitAndExecAdapter(_adapter, abi.encodeCall(IMidnightAdapterBase.increaseMaxMarkets, (10)));
         submitAndExec(_vault, abi.encodeCall(IVaultV2.addAdapter, (address(_adapter))));
         submitAndExec(_vault, abi.encodeCall(IVaultV2.setIsAllocator, (address(_adapter), true)));
         submitAndExec(_vault, abi.encodeCall(IVaultV2.setIsAllocator, (_allocator, true)));
