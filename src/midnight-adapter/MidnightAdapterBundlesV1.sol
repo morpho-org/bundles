@@ -13,12 +13,11 @@ import {IMidnightAdapter} from "../../lib/vault-v2/src/adapters/midnight/interfa
 import {IMidnightAdapterBundlesV1, OfferFill} from "./interfaces/IMidnightAdapterBundlesV1.sol";
 
 /// @dev This contract enables Midnight batch-takes for a Vault V2 through its MidnightAdapter, including the withdrawal of repaid credit at face value.
+/// @dev Inherits the token safety requirements of Midnight.
 /// @dev msg.sender must be an allocator of the adapter's parent vault.
 /// @dev This contract must be an allocator of the vault beforehand.
-/// @dev The adapter must be a MidnightAdapter whose take returns the buyer and seller assets.
+/// @dev The adapter must be a MidnightAdapter whose take returns the buyer and seller assets, and whose parentVault() is the vault it checks isAllocator against.
 contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
-    using UtilsLib for uint256;
-
     address public immutable MIDNIGHT;
 
     constructor(address _midnight) {
@@ -33,7 +32,7 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
     // Offers are taken in the order they are passed. One sensible strategy is to sort them by price (increasing to buy, decreasing to sell).
     // offerFills[i].units should prevent taking more than what is takeable w.r.t. the callback / the balances / the health.
     // For the buy functions below, the current market continuous fee must be at most maxContinuousFee when taking offers.
-    // For the buy functions below, takerCallbackData is forwarded to the adapter and selects the funding source: abi.encode(address(0), "") for the vault's idle assets.
+    // For the buy functions below, takerCallbackData is forwarded to the adapter and selects the funding source: abi.encode(address(0), "", address(0)) for the vault's idle assets.
 
     /// @dev The vault will pay at most maxBuyerAssets.
     /// @dev The adapter will buy exactly targetUnits.

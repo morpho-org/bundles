@@ -94,7 +94,6 @@ paths = "test/imports/Permit2Import.sol"
 evm_version = "london"
 optimizer_runs = 1000000
 
-# The Vault V2 Midnight adapter, compiled with vault-v2's settings for it (see lib/vault-v2/foundry.toml).
 [[profile.default.compilation_restrictions]]
 paths = "test/imports/MidnightAdapterImport.sol"
 evm_version = "osaka"
