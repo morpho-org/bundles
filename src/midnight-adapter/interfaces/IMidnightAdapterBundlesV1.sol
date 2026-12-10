@@ -17,6 +17,7 @@ interface IMidnightAdapterBundlesV1 {
     error DeadlinePassed();
     error InconsistentMarket();
     error InconsistentSide();
+    error InvalidRatifierResponse();
     error OutOfOffers();
     error SellerAssetsTooLow();
     error Unauthorized();
@@ -25,8 +26,17 @@ interface IMidnightAdapterBundlesV1 {
 
     /// STORAGE GETTERS ///
     function MIDNIGHT() external view returns (address);
+    function LOG() external view returns (address);
 
     /// FUNCTIONS ///
+    function midnightAdapterBundlesV1Make(
+        address adapter,
+        address subRatifier,
+        bytes32 newRoot,
+        bytes memory payload,
+        uint256 deadline
+    ) external;
+
     function midnightAdapterBundlesV1BuyWithUnitsTarget(
         address adapter,
         Market memory market,
