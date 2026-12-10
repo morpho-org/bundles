@@ -6,4 +6,8 @@ Each spec verifies a bundler against its underlying protocol; see the repository
 
 ## No third party pull
 
-`NoThirdPartyPull` proves that `BlueBundlesV1`, `MidnightBundlesV2`, `VaultBundlesV1` and `VaultExitBundlesV1` only pull tokens from, and only withdraw or redeem ERC-4626 shares of, `msg.sender`. `MidnightNoThirdPartyPull` extends it to the take and repay callbacks of Midnight, and `VaultExitNoThirdPartyPull` checks the Blue callbacks through the entrypoints that trigger them.
+`NoThirdPartyPull` is the shared rule that bundles only pull tokens from `msg.sender`.
+`NoThirdPartyPullVault` also checks that vault withdrawals and redemptions only use ERC-4626 shares owned by `msg.sender`.
+`NoThirdPartyPullVaultExit` checks that same ownership requirement for withdrawals, including through Blue callbacks reached from the entrypoints.
+`NoThirdPartyPullMidnight` extends the shared rule to Midnight's take and repay callbacks.
+`NoThirdPartyPullBlue` and `NoThirdPartyPullLeverage` check callbacks through the entrypoints that trigger them and prove that each bundler only borrows and withdraws on Blue on behalf of `msg.sender`.
