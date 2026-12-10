@@ -32,6 +32,23 @@ Withdrawing credit (only) can be done through the sell functions with a nonzero 
 
 The taker is msg.sender and must authorize the bundle on Midnight and approve it to pull the tokens it needs.
 
+### [MidnightAdapterBundlesV1](src/midnight-adapter/MidnightAdapterBundlesV1.sol)
+
+Takes Midnight offers for a Vault V2 through its MidnightAdapter, with slippage protection.
+Offers whose take reverts are skipped.
+
+- `midnightAdapterBundlesV1BuyWithUnitsTarget` — buy a target number of units for the vault across offers.
+- `midnightAdapterBundlesV1BuyWithAssetsTarget` — buy credit for the vault with a target loan-asset amount across offers.
+- `midnightAdapterBundlesV1SellWithUnitsTarget` — sell a target number of units (or all of the adapter's credit in the market), filling it first by withdrawing credit and then across offers.
+- `midnightAdapterBundlesV1SellWithAssetsTarget` — sell credit for a target loan-asset amount, filling it first by withdrawing credit and then across offers.
+
+The bundle must be an allocator of the vault.
+The caller must be an allocator of the vault.
+Nothing is authorized on Midnight and no token approval is needed: the vault pays and receives through the adapter.
+
+Withdrawing credit (only) can be done through the sell functions with a nonzero target and an empty `offerFills` array.
+The bundle withdraws through `VaultV2.deallocate`.
+
 ### [BlueBundlesV1](src/blue/BlueBundlesV1.sol)
 
 - `blueBundlesV1SupplyCollateralAndBorrow` — supply collateral and borrow.
@@ -81,6 +98,6 @@ Audits can be found in the [audits](./audits/) folder.
 
 ## Licenses
 
-`MidnightBundlesV2`, `BlueBundlesV1`, `ZeroExLeverageBundlesV1`, `VaultBundlesV1`, and `VaultExitBundlesV1` are licensed under `BUSL-1.1` (see [LICENSE](./LICENSE)).
+`MidnightBundlesV2`, `MidnightAdapterBundlesV1`, `BlueBundlesV1`, `ZeroExLeverageBundlesV1`, `VaultBundlesV1`, and `VaultExitBundlesV1` are licensed under `BUSL-1.1` (see [LICENSE](./LICENSE)).
 
 All other files authored for this repository, including interfaces, libraries, tests, and formal verification, are under `MIT` (see [LICENSE-MIT](./LICENSE-MIT)).
