@@ -180,7 +180,7 @@ contract MidnightAdapterBundlesV1RoundingTest is MidnightAdapterBundlesV1Setup {
             target,
             maxBuyerAssets,
             fills,
-            abi.encode(address(0), bytes("")),
+            abi.encode(address(0), bytes(""), address(0)),
             type(uint256).max,
             vm.getBlockTimestamp()
         );

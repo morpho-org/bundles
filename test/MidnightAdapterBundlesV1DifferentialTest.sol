@@ -101,7 +101,7 @@ contract MidnightAdapterBundlesV1DifferentialTest is MidnightAdapterBundlesV1Set
             15_000e18,
             type(uint256).max,
             vaultFill,
-            abi.encode(address(0), bytes("")),
+            abi.encode(address(0), bytes(""), address(0)),
             type(uint256).max,
             vm.getBlockTimestamp()
         );
@@ -186,7 +186,7 @@ contract MidnightAdapterBundlesV1DifferentialTest is MidnightAdapterBundlesV1Set
             target,
             type(uint256).max,
             offerFills,
-            abi.encode(address(0), bytes("")),
+            abi.encode(address(0), bytes(""), address(0)),
             type(uint256).max,
             vm.getBlockTimestamp()
         );

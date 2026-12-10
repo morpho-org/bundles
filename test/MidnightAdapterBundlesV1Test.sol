@@ -338,7 +338,7 @@ abstract contract MidnightAdapterBundlesV1Setup is TokenTest {
             targetBuyerAssets,
             minUnits,
             fills,
-            abi.encode(address(0), bytes("")),
+            abi.encode(address(0), bytes(""), address(0)),
             type(uint256).max,
             vm.getBlockTimestamp()
         );
@@ -661,7 +661,7 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
             targetUnits,
             targetUnits,
             twoSellFills(10_000e18),
-            abi.encode(address(0), bytes("")),
+            abi.encode(address(0), bytes(""), address(0)),
             type(uint256).max,
             vm.getBlockTimestamp()
         );
@@ -677,7 +677,7 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
             targetUnits,
             totals.buyerAssets - 1,
             twoSellFills(10_000e18),
-            abi.encode(address(0), bytes("")),
+            abi.encode(address(0), bytes(""), address(0)),
             type(uint256).max,
             vm.getBlockTimestamp()
         );
@@ -688,7 +688,7 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
             targetUnits,
             totals.buyerAssets,
             twoSellFills(10_000e18),
-            abi.encode(address(0), bytes("")),
+            abi.encode(address(0), bytes(""), address(0)),
             type(uint256).max,
             vm.getBlockTimestamp()
         );
@@ -709,7 +709,7 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
             15_000e18,
             14_000e18,
             twoSellFills(10_000e18),
-            abi.encode(address(0), bytes("")),
+            abi.encode(address(0), bytes(""), address(0)),
             type(uint256).max,
             vm.getBlockTimestamp()
         );
@@ -967,7 +967,7 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
             10_000e18,
             0,
             fundingFills,
-            abi.encode(address(0), bytes("")),
+            abi.encode(address(0), bytes(""), address(0)),
             type(uint256).max,
             vm.getBlockTimestamp()
         );
@@ -993,7 +993,7 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
             targetBuyerAssets,
             0,
             twoSellFills(OFFER_UNITS),
-            abi.encode(address(adapter), abi.encode(fundingMarket)),
+            abi.encode(address(adapter), abi.encode(fundingMarket), address(0)),
             type(uint256).max,
             vm.getBlockTimestamp()
         );
@@ -1251,7 +1251,7 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
             15_000e18,
             0,
             twoSellFills(10_000e18),
-            abi.encode(address(0), bytes("")),
+            abi.encode(address(0), bytes(""), address(0)),
             type(uint256).max,
             vm.getBlockTimestamp()
         );
@@ -1275,7 +1275,7 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
             15_000e18,
             0,
             twoSellFills(10_000e18),
-            abi.encode(address(0), bytes("")),
+            abi.encode(address(0), bytes(""), address(0)),
             type(uint256).max,
             vm.getBlockTimestamp()
         );
@@ -1293,7 +1293,14 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
         vm.prank(caller);
         if (kind == 0) {
             bundle.midnightAdapterBundlesV1BuyWithAssetsTarget(
-                address(adapter), market, 1e18, 0, fills, abi.encode(address(0), bytes("")), type(uint256).max, deadline
+                address(adapter),
+                market,
+                1e18,
+                0,
+                fills,
+                abi.encode(address(0), bytes(""), address(0)),
+                type(uint256).max,
+                deadline
             );
         } else if (kind == 1) {
             bundle.midnightAdapterBundlesV1BuyWithUnitsTarget(
@@ -1302,7 +1309,7 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
                 1e18,
                 type(uint256).max,
                 fills,
-                abi.encode(address(0), bytes("")),
+                abi.encode(address(0), bytes(""), address(0)),
                 type(uint256).max,
                 deadline
             );
@@ -1369,7 +1376,7 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
             5_000e18,
             type(uint256).max,
             fills,
-            abi.encode(address(0), bytes("")),
+            abi.encode(address(0), bytes(""), address(0)),
             type(uint256).max,
             vm.getBlockTimestamp()
         );
@@ -1446,7 +1453,7 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
             15_000e18,
             0,
             twoSellFills(10_000e18),
-            abi.encode(address(0), bytes("")),
+            abi.encode(address(0), bytes(""), address(0)),
             continuousFee - 1,
             vm.getBlockTimestamp()
         );
@@ -1458,7 +1465,7 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
             15_000e18,
             type(uint256).max,
             twoSellFills(10_000e18),
-            abi.encode(address(0), bytes("")),
+            abi.encode(address(0), bytes(""), address(0)),
             continuousFee - 1,
             vm.getBlockTimestamp()
         );
@@ -1471,7 +1478,7 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
             15_000e18,
             0,
             twoSellFills(10_000e18),
-            abi.encode(address(0), bytes("")),
+            abi.encode(address(0), bytes(""), address(0)),
             continuousFee,
             vm.getBlockTimestamp()
         );
@@ -1587,7 +1594,7 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
             5_000e18,
             type(uint256).max,
             sellFills,
-            abi.encode(address(0), bytes("")),
+            abi.encode(address(0), bytes(""), address(0)),
             type(uint256).max,
             vm.getBlockTimestamp()
         );
