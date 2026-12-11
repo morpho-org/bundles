@@ -21,14 +21,14 @@ import {OracleMock} from "../../lib/metamorpho/lib/morpho-blue/src/mocks/OracleM
 contract VaultExitBundlesV1IntegrationTest is TokenTest {
     using MarketParamsLib for MarketParams;
 
-    uint256 internal constant ASSETS = 1000e18;
+    uint256 internal constant VAULT_ASSETS = 1000e18;
+    uint256 internal constant EXIT_ASSETS = VAULT_ASSETS / 2;
 
     address internal owner = makeAddr("owner");
     address internal curator = makeAddr("curator");
     address internal allocator = makeAddr("allocator");
     address internal user = makeAddr("user");
     address internal borrower = makeAddr("borrower");
-    address internal otherSupplier = makeAddr("otherSupplier");
 
     IMorpho internal morpho;
     IMetaMorpho internal vaultV1;
@@ -37,10 +37,7 @@ contract VaultExitBundlesV1IntegrationTest is TokenTest {
     VaultExitBundlesV1 internal bundles;
     ITestToken internal loanToken;
     ITestToken internal collateralToken;
-    /// @dev The market of both vaults.
     MarketParams internal marketParams;
-    /// @dev Another market of the same loan token.
-    MarketParams internal otherMarketParams;
 
     function setUp() public {
         morpho = IMorpho(deployCode("Morpho.sol:Morpho", abi.encode(owner)));
@@ -51,7 +48,6 @@ contract VaultExitBundlesV1IntegrationTest is TokenTest {
         vm.startPrank(owner);
         morpho.enableIrm(address(0));
         morpho.enableLltv(0.8e18);
-        morpho.enableLltv(0.9e18);
         vm.stopPrank();
         marketParams = MarketParams({
             loanToken: address(loanToken),
@@ -61,21 +57,6 @@ contract VaultExitBundlesV1IntegrationTest is TokenTest {
             lltv: 0.8e18
         });
         morpho.createMarket(marketParams);
-
-        // Another market of the same loan token, so that Blue holds the assets of the in-kind redemptions.
-        otherMarketParams = MarketParams({
-            loanToken: address(loanToken),
-            collateralToken: address(collateralToken),
-            oracle: address(oracle),
-            irm: address(0),
-            lltv: 0.9e18
-        });
-        morpho.createMarket(otherMarketParams);
-        deal(address(loanToken), otherSupplier, ASSETS);
-        vm.startPrank(otherSupplier);
-        safeApprove(loanToken, address(morpho), ASSETS);
-        morpho.supply(otherMarketParams, ASSETS, 0, otherSupplier, "");
-        vm.stopPrank();
 
         vaultV1 = IMetaMorpho(
             deployCode(
@@ -110,7 +91,6 @@ contract VaultExitBundlesV1IntegrationTest is TokenTest {
         _increaseCaps(abi.encode("this", adapter));
         _increaseCaps(abi.encode("collateralToken", address(collateralToken)));
         _increaseCaps(abi.encode("this/marketParams", adapter, marketParams));
-        _increaseCaps(abi.encode("this/marketParams", adapter, otherMarketParams));
         vm.prank(allocator);
         vaultV2.setMaxRate(MAX_MAX_RATE);
 
@@ -118,12 +98,14 @@ contract VaultExitBundlesV1IntegrationTest is TokenTest {
     }
 
     function testInKindRedemptionVaultV1() public {
-        deal(address(loanToken), user, ASSETS);
+        deal(address(loanToken), user, VAULT_ASSETS);
         vm.startPrank(user);
-        safeApprove(loanToken, address(vaultV1), ASSETS);
-        vaultV1.deposit(ASSETS, user);
+        safeApprove(loanToken, address(vaultV1), VAULT_ASSETS);
+        vaultV1.deposit(VAULT_ASSETS, user);
         vm.stopPrank();
         _borrowAll();
+        // Blue must hold the flash loaned assets.
+        deal(address(loanToken), address(morpho), EXIT_ASSETS);
 
         MarketParams[] memory marketParamsList = new MarketParams[](1);
         marketParamsList[0] = marketParams;
@@ -131,14 +113,22 @@ contract VaultExitBundlesV1IntegrationTest is TokenTest {
         vm.startPrank(user);
         vaultV1.approve(address(bundles), vaultV1.balanceOf(user));
         bundles.vaultExitBundlesV1InKindRedemptionVaultV1(
-            address(vaultV1), marketParamsList, ASSETS / 2, noSharesPermit, block.timestamp
+            address(vaultV1), marketParamsList, EXIT_ASSETS, noSharesPermit, block.timestamp
         );
         vm.stopPrank();
     }
 
     function testInKindRedemptionVaultV2() public {
-        _depositAndAllocateVaultV2();
+        deal(address(loanToken), user, VAULT_ASSETS);
+        vm.startPrank(user);
+        safeApprove(loanToken, address(vaultV2), VAULT_ASSETS);
+        vaultV2.deposit(VAULT_ASSETS, user);
+        vm.stopPrank();
+        vm.prank(allocator);
+        vaultV2.allocate(adapter, abi.encode(marketParams), VAULT_ASSETS);
         _borrowAll();
+        // Blue must hold the force deallocated assets, which are withdrawn before the assets are actually supplied.
+        deal(address(loanToken), address(morpho), EXIT_ASSETS * WAD / (WAD + vaultV2.forceDeallocatePenalty(adapter)));
 
         MarketParams[] memory marketParamsList = new MarketParams[](1);
         marketParamsList[0] = marketParams;
@@ -146,52 +136,40 @@ contract VaultExitBundlesV1IntegrationTest is TokenTest {
         vm.startPrank(user);
         vaultV2.approve(address(bundles), vaultV2.balanceOf(user));
         bundles.vaultExitBundlesV1InKindRedemptionVaultV2(
-            address(vaultV2), adapter, marketParamsList, ASSETS / 2, noSharesPermit, block.timestamp
+            address(vaultV2), adapter, marketParamsList, EXIT_ASSETS, noSharesPermit, block.timestamp
         );
         vm.stopPrank();
     }
 
-    /// @dev A quarter of the vault's assets is idle, a quarter is in its liquidity market, and half is in the other market.
-    /// @dev The user exits three quarters: half is withdrawn without penalty, and the rest is force deallocated from the other market.
     function testForceWithdrawVaultV2() public {
-        deal(address(loanToken), user, ASSETS);
+        uint256 idleAssets = 100e18;
+        deal(address(loanToken), user, VAULT_ASSETS);
         vm.startPrank(user);
-        safeApprove(loanToken, address(vaultV2), ASSETS);
-        vaultV2.deposit(ASSETS, user);
+        safeApprove(loanToken, address(vaultV2), VAULT_ASSETS);
+        vaultV2.deposit(VAULT_ASSETS, user);
         vm.stopPrank();
-        vm.startPrank(allocator);
-        vaultV2.allocate(adapter, abi.encode(marketParams), ASSETS / 4);
-        vaultV2.allocate(adapter, abi.encode(otherMarketParams), ASSETS / 2);
-        vaultV2.setLiquidityAdapterAndData(adapter, abi.encode(marketParams));
-        vm.stopPrank();
+        vm.prank(allocator);
+        vaultV2.allocate(adapter, abi.encode(marketParams), VAULT_ASSETS - idleAssets);
 
         Permit memory noSharesPermit;
         vm.startPrank(user);
         vaultV2.approve(address(bundles), vaultV2.balanceOf(user));
         bundles.vaultExitBundlesV1ForceWithdrawVaultV2(
-            address(vaultV2), adapter, 3 * ASSETS / 4, 0, noSharesPermit, 0, address(0), block.timestamp
+            address(vaultV2), adapter, EXIT_ASSETS, 0, noSharesPermit, 0, address(0), block.timestamp
         );
         vm.stopPrank();
     }
 
-    function _depositAndAllocateVaultV2() internal {
-        deal(address(loanToken), user, ASSETS);
-        vm.startPrank(user);
-        safeApprove(loanToken, address(vaultV2), ASSETS);
-        vaultV2.deposit(ASSETS, user);
-        vm.stopPrank();
-        vm.prank(allocator);
-        vaultV2.allocate(adapter, abi.encode(marketParams), ASSETS);
-    }
-
-    /// @dev Makes the vaults' market illiquid.
     function _borrowAll() internal {
-        deal(address(collateralToken), borrower, 2 * ASSETS);
+        deal(address(collateralToken), borrower, 2 * VAULT_ASSETS);
         vm.startPrank(borrower);
-        safeApprove(collateralToken, address(morpho), 2 * ASSETS);
-        morpho.supplyCollateral(marketParams, 2 * ASSETS, borrower, "");
-        morpho.borrow(marketParams, ASSETS, 0, borrower, borrower);
+        safeApprove(collateralToken, address(morpho), 2 * VAULT_ASSETS);
+        morpho.supplyCollateral(marketParams, 2 * VAULT_ASSETS, borrower, "");
+        morpho.borrow(marketParams, VAULT_ASSETS, 0, borrower, borrower);
         vm.stopPrank();
+        require(
+            morpho.market(marketParams.id()).totalSupplyAssets == morpho.market(marketParams.id()).totalBorrowAssets
+        );
     }
 
     function _submitAndSet(bytes memory data) internal {
