@@ -21,10 +21,8 @@ import {OracleMock} from "../../lib/morpho-blue/src/mocks/OracleMock.sol";
 contract MidnightBundlesV2IntegrationTest is TokenTest {
     /// @dev Price of about 0.994 assets per unit.
     uint256 internal constant TICK = 4400;
-    uint128 internal constant PARKED_ASSETS = 1000e18;
+    uint128 internal constant LEND_ASSETS = 1000e18;
     uint128 internal constant UNITS = 100e18;
-    bytes32 internal constant CALLBACK_SALT = keccak256("callback salt");
-
     address internal owner = makeAddr("owner");
     address internal lender = makeAddr("lender");
     address internal borrower = makeAddr("borrower");
@@ -37,8 +35,6 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
     ITestToken internal loanToken;
     ITestToken internal collateralToken;
     Market internal market;
-    /// @dev The Blue market where the lender's assets are parked.
-    MarketParams internal blueMarket;
 
     function setUp() public {
         vm.startPrank(owner);
@@ -69,24 +65,10 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
                 })
             );
 
-        OracleMock blueOracle = new OracleMock();
-        blueOracle.setPrice(ORACLE_PRICE_SCALE);
-        vm.startPrank(owner);
-        morpho.enableIrm(address(0));
-        morpho.enableLltv(0.8e18);
-        vm.stopPrank();
-        blueMarket = MarketParams({
-            loanToken: address(loanToken),
-            collateralToken: address(collateralToken),
-            oracle: address(blueOracle),
-            irm: address(0),
-            lltv: 0.8e18
-        });
-        morpho.createMarket(blueMarket);
-
-        deal(address(loanToken), lender, 2 * PARKED_ASSETS);
+        deal(address(loanToken), lender, 2 * LEND_ASSETS);
         vm.startPrank(lender);
-        safeApprove(loanToken, address(bundles), 2 * PARKED_ASSETS);
+        safeApprove(loanToken, address(bundles), 2 * LEND_ASSETS);
+        safeApprove(loanToken, address(midnight), 2 * LEND_ASSETS);
         midnight.setIsAuthorized(address(bundles), true, lender);
         vm.stopPrank();
 
@@ -97,14 +79,14 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
         vm.stopPrank();
     }
 
-    /// @dev The lender parks assets on Blue and makes a buy offer funded by them.
+    /// @dev The lender makes a buy offer funded by its own balance.
     function testMakeLend() public {
         Offer memory offer = _lendOffer();
         vm.prank(lender);
         bundles.midnightBundlesV2CancelAndMake(
-            blueMarket,
-            PARKED_ASSETS,
-            CALLBACK_SALT,
+            MarketParams(address(0), address(0), address(0), address(0), 0),
+            0,
+            bytes32(0),
             market,
             new CollateralTransfer[](0),
             priceRatifier,
@@ -122,6 +104,74 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
         );
     }
 
+    /// @dev The lender parks assets on Blue and makes a buy offer funded by them, then the borrower takes it.
+    /// @dev The only test of this file that parks assets: it is there to test the BlueBuyCallback path.
+    function testMakeLendWithParkedAssetsAndSell() public {
+        OracleMock blueOracle = new OracleMock();
+        blueOracle.setPrice(ORACLE_PRICE_SCALE);
+        vm.startPrank(owner);
+        morpho.enableIrm(address(0));
+        morpho.enableLltv(0.8e18);
+        vm.stopPrank();
+        MarketParams memory blueMarket = MarketParams({
+            loanToken: address(loanToken),
+            collateralToken: address(collateralToken),
+            oracle: address(blueOracle),
+            irm: address(0),
+            lltv: 0.8e18
+        });
+        morpho.createMarket(blueMarket);
+
+        bytes32 callbackSalt = keccak256("callback salt");
+        Offer memory offer = _lendOffer();
+        // The address at which the bundle deploys the lender's BlueBuyCallback.
+        offer.callback = vm.computeCreate2Address(
+            callbackSalt,
+            keccak256(
+                bytes.concat(type(BlueBuyCallback).creationCode, abi.encode(lender, address(midnight), address(morpho)))
+            ),
+            address(blueBuyCallbackFactory)
+        );
+        offer.callbackData = abi.encode(blueMarket);
+        vm.prank(lender);
+        bundles.midnightBundlesV2CancelAndMake(
+            blueMarket,
+            LEND_ASSETS,
+            callbackSalt,
+            market,
+            new CollateralTransfer[](0),
+            priceRatifier,
+            HashLib.hashPriceRatifierV1Offer(offer, address(0)),
+            0,
+            0,
+            0,
+            0,
+            bytes32(0),
+            bytes32(0),
+            new GroupCancellation[](0),
+            abi.encode(offer, address(0)),
+            block.timestamp,
+            address(0)
+        );
+
+        CollateralTransfer[] memory collateralSupplies = new CollateralTransfer[](1);
+        collateralSupplies[0] = CollateralTransfer({collateralIndex: 0, assets: 2 * UNITS});
+        vm.prank(borrower);
+        bundles.midnightBundlesV2SupplyCollateralAndSellWithUnitsTarget(
+            market,
+            UNITS,
+            0,
+            false,
+            borrower,
+            collateralSupplies,
+            _fills(offer),
+            0,
+            address(0),
+            block.timestamp,
+            address(0)
+        );
+    }
+
     /// @dev The borrower supplies collateral and makes a sell offer.
     function testMakeBorrow() public {
         Offer memory offer = _borrowOffer();
@@ -129,7 +179,7 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
         collateralSupplies[0] = CollateralTransfer({collateralIndex: 0, assets: 2 * UNITS});
         vm.prank(borrower);
         bundles.midnightBundlesV2CancelAndMake(
-            blueMarket,
+            MarketParams(address(0), address(0), address(0), address(0), 0),
             0,
             bytes32(0),
             market,
@@ -167,7 +217,7 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
         CollateralTransfer[] memory collateralSupplies = new CollateralTransfer[](1);
         collateralSupplies[0] = CollateralTransfer({collateralIndex: 0, assets: 2 * UNITS});
         bundles.midnightBundlesV2CancelAndMake{value: 2 * UNITS}(
-            blueMarket,
+            MarketParams(address(0), address(0), address(0), address(0), 0),
             0,
             bytes32(0),
             nativeMarket,
@@ -197,7 +247,7 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
         offer.group = keccak256("lend again");
         vm.prank(lender);
         bundles.midnightBundlesV2CancelAndMake(
-            blueMarket,
+            MarketParams(address(0), address(0), address(0), address(0), 0),
             0,
             bytes32(0),
             market,
@@ -358,17 +408,8 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
         offer.expiry = block.timestamp + 1 days;
         offer.tick = TICK;
         offer.group = keccak256("lend");
-        // The address at which the bundle deploys the lender's BlueBuyCallback.
-        offer.callback = vm.computeCreate2Address(
-            CALLBACK_SALT,
-            keccak256(
-                bytes.concat(type(BlueBuyCallback).creationCode, abi.encode(lender, address(midnight), address(morpho)))
-            ),
-            address(blueBuyCallbackFactory)
-        );
-        offer.callbackData = abi.encode(blueMarket);
         offer.ratifier = priceRatifier;
-        offer.maxAssets = PARKED_ASSETS;
+        offer.maxAssets = LEND_ASSETS;
         offer.continuousFeeCap = type(uint256).max;
     }
 
