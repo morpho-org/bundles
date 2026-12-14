@@ -100,15 +100,15 @@ contract VaultBundlesV1IntegrationTest is TokenTest {
         vm.startPrank(user);
         deal(address(loanToken), user, ASSETS);
         safeApprove(loanToken, address(bundles), ASSETS);
-        bundles.vaultBundlesV1Deposit(
-            address(vaultV1),
-            ASSETS,
-            type(uint256).max,
-            TokenPermit({kind: PermitKind.None, data: ""}),
-            0,
-            address(0),
-            block.timestamp
-        );
+        bundles.vaultBundlesV1Deposit({
+            vault: address(vaultV1),
+            assets: ASSETS,
+            maxSharePriceE27: type(uint256).max,
+            assetPermit: TokenPermit({kind: PermitKind.None, data: ""}),
+            referralFeePct: 0,
+            referralFeeRecipient: address(0),
+            deadline: block.timestamp
+        });
         vm.stopPrank();
     }
 
@@ -116,15 +116,15 @@ contract VaultBundlesV1IntegrationTest is TokenTest {
         vm.startPrank(user);
         deal(address(loanToken), user, ASSETS);
         safeApprove(loanToken, address(bundles), ASSETS);
-        bundles.vaultBundlesV1Deposit(
-            address(vaultV2),
-            ASSETS,
-            type(uint256).max,
-            TokenPermit({kind: PermitKind.None, data: ""}),
-            0,
-            address(0),
-            block.timestamp
-        );
+        bundles.vaultBundlesV1Deposit({
+            vault: address(vaultV2),
+            assets: ASSETS,
+            maxSharePriceE27: type(uint256).max,
+            assetPermit: TokenPermit({kind: PermitKind.None, data: ""}),
+            referralFeePct: 0,
+            referralFeeRecipient: address(0),
+            deadline: block.timestamp
+        });
         vm.stopPrank();
     }
 
@@ -132,15 +132,15 @@ contract VaultBundlesV1IntegrationTest is TokenTest {
     function testDepositNativeVaultV2() public {
         vm.deal(user, ASSETS);
         vm.prank(user);
-        bundles.vaultBundlesV1Deposit{value: ASSETS}(
-            address(nativeVaultV2),
-            ASSETS,
-            type(uint256).max,
-            TokenPermit({kind: PermitKind.None, data: ""}),
-            0,
-            address(0),
-            block.timestamp
-        );
+        bundles.vaultBundlesV1Deposit{value: ASSETS}({
+            vault: address(nativeVaultV2),
+            assets: ASSETS,
+            maxSharePriceE27: type(uint256).max,
+            assetPermit: TokenPermit({kind: PermitKind.None, data: ""}),
+            referralFeePct: 0,
+            referralFeeRecipient: address(0),
+            deadline: block.timestamp
+        });
     }
 
     function testWithdrawVaultV1() public {
@@ -149,7 +149,15 @@ contract VaultBundlesV1IntegrationTest is TokenTest {
         Permit memory noSharesPermit;
         vm.startPrank(user);
         vaultV1.approve(address(bundles), shares);
-        bundles.vaultBundlesV1Withdraw(address(vaultV1), 0, shares, noSharesPermit, 0, address(0), block.timestamp);
+        bundles.vaultBundlesV1Withdraw({
+            vault: address(vaultV1),
+            assets: 0,
+            shares: shares,
+            sharesPermit: noSharesPermit,
+            referralFeePct: 0,
+            referralFeeRecipient: address(0),
+            deadline: block.timestamp
+        });
         vm.stopPrank();
     }
 
@@ -159,7 +167,15 @@ contract VaultBundlesV1IntegrationTest is TokenTest {
         Permit memory noSharesPermit;
         vm.startPrank(user);
         vaultV2.approve(address(bundles), shares);
-        bundles.vaultBundlesV1Withdraw(address(vaultV2), 0, shares, noSharesPermit, 0, address(0), block.timestamp);
+        bundles.vaultBundlesV1Withdraw({
+            vault: address(vaultV2),
+            assets: 0,
+            shares: shares,
+            sharesPermit: noSharesPermit,
+            referralFeePct: 0,
+            referralFeeRecipient: address(0),
+            deadline: block.timestamp
+        });
         vm.stopPrank();
     }
 
@@ -169,17 +185,17 @@ contract VaultBundlesV1IntegrationTest is TokenTest {
         Permit memory noSharesPermit;
         vm.startPrank(user);
         vaultV1.approve(address(bundles), shares);
-        bundles.vaultBundlesV1Migrate(
-            address(vaultV1),
-            address(vaultV2),
-            0,
-            shares,
-            type(uint256).max,
-            noSharesPermit,
-            0,
-            address(0),
-            block.timestamp
-        );
+        bundles.vaultBundlesV1Migrate({
+            sourceVault: address(vaultV1),
+            destVault: address(vaultV2),
+            assetsWithdrawn: 0,
+            sharesRedeemed: shares,
+            destMaxSharePriceE27: type(uint256).max,
+            sharesPermit: noSharesPermit,
+            referralFeePct: 0,
+            referralFeeRecipient: address(0),
+            deadline: block.timestamp
+        });
         vm.stopPrank();
     }
 

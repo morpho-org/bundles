@@ -160,9 +160,19 @@ contract ZeroExLeverageBundlesV1IntegrationTest is TokenTest {
         deal(address(collateralToken), user, 10e18);
         vm.startPrank(user);
         safeApprove(collateralToken, address(bundles), 10e18);
-        bundles.zeroExLeverageBundlesV1Lever(
-            marketParams, 10e18, 0, 10e18, 12e18, swapData, 0.8e18, reallocations, 0.12e18, block.timestamp, address(0)
-        );
+        bundles.zeroExLeverageBundlesV1Lever({
+            marketParams: marketParams,
+            collateralAssets: 10e18,
+            loanAssets: 0,
+            minReceived: 10e18,
+            maxBorrowAssets: 12e18,
+            swapData: swapData,
+            maxLtv: 0.8e18,
+            reallocations: reallocations,
+            penaltyAssets: 0.12e18,
+            deadline: block.timestamp,
+            wrappedNative: address(0)
+        });
         vm.stopPrank();
     }
 
@@ -184,19 +194,19 @@ contract ZeroExLeverageBundlesV1IntegrationTest is TokenTest {
         vm.deal(user, 10e18);
         vm.startPrank(user);
         WETHMock(nativeMarketParams.collateralToken).approve(address(bundles), 10e18);
-        bundles.zeroExLeverageBundlesV1Lever{value: 10e18}(
-            nativeMarketParams,
-            10e18,
-            0,
-            10e18,
-            12e18,
-            swapData,
-            0.8e18,
-            reallocations,
-            0.12e18,
-            block.timestamp,
-            nativeMarketParams.collateralToken
-        );
+        bundles.zeroExLeverageBundlesV1Lever{value: 10e18}({
+            marketParams: nativeMarketParams,
+            collateralAssets: 10e18,
+            loanAssets: 0,
+            minReceived: 10e18,
+            maxBorrowAssets: 12e18,
+            swapData: swapData,
+            maxLtv: 0.8e18,
+            reallocations: reallocations,
+            penaltyAssets: 0.12e18,
+            deadline: block.timestamp,
+            wrappedNative: nativeMarketParams.collateralToken
+        });
         vm.stopPrank();
     }
 
@@ -204,7 +214,14 @@ contract ZeroExLeverageBundlesV1IntegrationTest is TokenTest {
         testLever();
         bytes memory swapData = _swapData(address(collateralToken), address(loanToken), 5e18, 5e18);
         vm.prank(user);
-        bundles.zeroExLeverageBundlesV1Delever(marketParams, 5e18, 5e18, swapData, 0.8e18, block.timestamp);
+        bundles.zeroExLeverageBundlesV1Delever({
+            marketParams: marketParams,
+            maxSpent: 5e18,
+            minReceived: 5e18,
+            swapData: swapData,
+            maxLtv: 0.8e18,
+            deadline: block.timestamp
+        });
     }
 
     /// @dev The debt is of about 10.12.
@@ -212,7 +229,13 @@ contract ZeroExLeverageBundlesV1IntegrationTest is TokenTest {
         testLever();
         bytes memory swapData = _swapData(address(collateralToken), address(loanToken), 10.2e18, 10.2e18);
         vm.prank(user);
-        bundles.zeroExLeverageBundlesV1Close(marketParams, 10.2e18, 10.2e18, swapData, block.timestamp);
+        bundles.zeroExLeverageBundlesV1Close({
+            marketParams: marketParams,
+            maxSpent: 10.2e18,
+            minReceived: 10.2e18,
+            swapData: swapData,
+            deadline: block.timestamp
+        });
     }
 
     /// @dev Calldata of a swap of at most maxSpent of tokenIn for minReceived of tokenOut, in the format of the 0x API.

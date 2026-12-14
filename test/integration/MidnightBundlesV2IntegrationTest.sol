@@ -83,25 +83,25 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
     function testMakeLend() public {
         Offer memory offer = _lendOffer();
         vm.prank(lender);
-        bundles.midnightBundlesV2CancelAndMake(
-            MarketParams(address(0), address(0), address(0), address(0), 0),
-            0,
-            bytes32(0),
-            market,
-            new CollateralTransfer[](0),
-            priceRatifier,
-            HashLib.hashPriceRatifierV1Offer(offer, address(0)),
-            0,
-            0,
-            0,
-            0,
-            bytes32(0),
-            bytes32(0),
-            new GroupCancellation[](0),
-            abi.encode(offer, address(0)),
-            block.timestamp,
-            address(0)
-        );
+        bundles.midnightBundlesV2CancelAndMake({
+            blueMarket: MarketParams(address(0), address(0), address(0), address(0), 0),
+            assetsToPark: 0,
+            callbackSalt: bytes32(0),
+            market: market,
+            collateralSupplies: new CollateralTransfer[](0),
+            ratifier: priceRatifier,
+            newRoot: HashLib.hashPriceRatifierV1Offer(offer, address(0)),
+            signatureHeight: 0,
+            signatureNonce: 0,
+            signatureDeadline: 0,
+            v: 0,
+            r: bytes32(0),
+            s: bytes32(0),
+            groupsToCancel: new GroupCancellation[](0),
+            payload: abi.encode(offer, address(0)),
+            deadline: block.timestamp,
+            wrappedNative: address(0)
+        });
     }
 
     /// @dev The lender parks assets on Blue and makes a buy offer funded by them, then the borrower takes it.
@@ -134,42 +134,42 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
         );
         offer.callbackData = abi.encode(blueMarket);
         vm.prank(lender);
-        bundles.midnightBundlesV2CancelAndMake(
-            blueMarket,
-            LEND_ASSETS,
-            callbackSalt,
-            market,
-            new CollateralTransfer[](0),
-            priceRatifier,
-            HashLib.hashPriceRatifierV1Offer(offer, address(0)),
-            0,
-            0,
-            0,
-            0,
-            bytes32(0),
-            bytes32(0),
-            new GroupCancellation[](0),
-            abi.encode(offer, address(0)),
-            block.timestamp,
-            address(0)
-        );
+        bundles.midnightBundlesV2CancelAndMake({
+            blueMarket: blueMarket,
+            assetsToPark: LEND_ASSETS,
+            callbackSalt: callbackSalt,
+            market: market,
+            collateralSupplies: new CollateralTransfer[](0),
+            ratifier: priceRatifier,
+            newRoot: HashLib.hashPriceRatifierV1Offer(offer, address(0)),
+            signatureHeight: 0,
+            signatureNonce: 0,
+            signatureDeadline: 0,
+            v: 0,
+            r: bytes32(0),
+            s: bytes32(0),
+            groupsToCancel: new GroupCancellation[](0),
+            payload: abi.encode(offer, address(0)),
+            deadline: block.timestamp,
+            wrappedNative: address(0)
+        });
 
         CollateralTransfer[] memory collateralSupplies = new CollateralTransfer[](1);
         collateralSupplies[0] = CollateralTransfer({collateralIndex: 0, assets: 2 * UNITS});
         vm.prank(borrower);
-        bundles.midnightBundlesV2SupplyCollateralAndSellWithUnitsTarget(
-            market,
-            UNITS,
-            0,
-            false,
-            borrower,
-            collateralSupplies,
-            _fills(offer),
-            0,
-            address(0),
-            block.timestamp,
-            address(0)
-        );
+        bundles.midnightBundlesV2SupplyCollateralAndSellWithUnitsTarget({
+            market: market,
+            targetUnits: UNITS,
+            minSellerAssets: 0,
+            reduceOnly: false,
+            receiver: borrower,
+            collateralSupplies: collateralSupplies,
+            offerFills: _fills(offer),
+            referralFeePct: 0,
+            referralFeeRecipient: address(0),
+            deadline: block.timestamp,
+            wrappedNative: address(0)
+        });
     }
 
     /// @dev The borrower supplies collateral and makes a sell offer.
@@ -178,25 +178,25 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
         CollateralTransfer[] memory collateralSupplies = new CollateralTransfer[](1);
         collateralSupplies[0] = CollateralTransfer({collateralIndex: 0, assets: 2 * UNITS});
         vm.prank(borrower);
-        bundles.midnightBundlesV2CancelAndMake(
-            MarketParams(address(0), address(0), address(0), address(0), 0),
-            0,
-            bytes32(0),
-            market,
-            collateralSupplies,
-            priceRatifier,
-            HashLib.hashPriceRatifierV1Offer(offer, address(0)),
-            0,
-            0,
-            0,
-            0,
-            bytes32(0),
-            bytes32(0),
-            new GroupCancellation[](0),
-            abi.encode(offer, address(0)),
-            block.timestamp,
-            address(0)
-        );
+        bundles.midnightBundlesV2CancelAndMake({
+            blueMarket: MarketParams(address(0), address(0), address(0), address(0), 0),
+            assetsToPark: 0,
+            callbackSalt: bytes32(0),
+            market: market,
+            collateralSupplies: collateralSupplies,
+            ratifier: priceRatifier,
+            newRoot: HashLib.hashPriceRatifierV1Offer(offer, address(0)),
+            signatureHeight: 0,
+            signatureNonce: 0,
+            signatureDeadline: 0,
+            v: 0,
+            r: bytes32(0),
+            s: bytes32(0),
+            groupsToCancel: new GroupCancellation[](0),
+            payload: abi.encode(offer, address(0)),
+            deadline: block.timestamp,
+            wrappedNative: address(0)
+        });
     }
 
     /// @dev Same as testMakeBorrow, with the collateral sent as native tokens.
@@ -216,25 +216,25 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
         offer.market = nativeMarket;
         CollateralTransfer[] memory collateralSupplies = new CollateralTransfer[](1);
         collateralSupplies[0] = CollateralTransfer({collateralIndex: 0, assets: 2 * UNITS});
-        bundles.midnightBundlesV2CancelAndMake{value: 2 * UNITS}(
-            MarketParams(address(0), address(0), address(0), address(0), 0),
-            0,
-            bytes32(0),
-            nativeMarket,
-            collateralSupplies,
-            priceRatifier,
-            HashLib.hashPriceRatifierV1Offer(offer, address(0)),
-            0,
-            0,
-            0,
-            0,
-            bytes32(0),
-            bytes32(0),
-            new GroupCancellation[](0),
-            abi.encode(offer, address(0)),
-            block.timestamp,
-            address(wrappedNative)
-        );
+        bundles.midnightBundlesV2CancelAndMake{value: 2 * UNITS}({
+            blueMarket: MarketParams(address(0), address(0), address(0), address(0), 0),
+            assetsToPark: 0,
+            callbackSalt: bytes32(0),
+            market: nativeMarket,
+            collateralSupplies: collateralSupplies,
+            ratifier: priceRatifier,
+            newRoot: HashLib.hashPriceRatifierV1Offer(offer, address(0)),
+            signatureHeight: 0,
+            signatureNonce: 0,
+            signatureDeadline: 0,
+            v: 0,
+            r: bytes32(0),
+            s: bytes32(0),
+            groupsToCancel: new GroupCancellation[](0),
+            payload: abi.encode(offer, address(0)),
+            deadline: block.timestamp,
+            wrappedNative: address(wrappedNative)
+        });
         vm.stopPrank();
     }
 
@@ -246,25 +246,25 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
         groupsToCancel[0] = GroupCancellation({group: offer.group, maxConsumed: 0});
         offer.group = keccak256("lend again");
         vm.prank(lender);
-        bundles.midnightBundlesV2CancelAndMake(
-            MarketParams(address(0), address(0), address(0), address(0), 0),
-            0,
-            bytes32(0),
-            market,
-            new CollateralTransfer[](0),
-            priceRatifier,
-            HashLib.hashPriceRatifierV1Offer(offer, address(0)),
-            0,
-            0,
-            0,
-            0,
-            bytes32(0),
-            bytes32(0),
-            groupsToCancel,
-            abi.encode(offer, address(0)),
-            block.timestamp,
-            address(0)
-        );
+        bundles.midnightBundlesV2CancelAndMake({
+            blueMarket: MarketParams(address(0), address(0), address(0), address(0), 0),
+            assetsToPark: 0,
+            callbackSalt: bytes32(0),
+            market: market,
+            collateralSupplies: new CollateralTransfer[](0),
+            ratifier: priceRatifier,
+            newRoot: HashLib.hashPriceRatifierV1Offer(offer, address(0)),
+            signatureHeight: 0,
+            signatureNonce: 0,
+            signatureDeadline: 0,
+            v: 0,
+            r: bytes32(0),
+            s: bytes32(0),
+            groupsToCancel: groupsToCancel,
+            payload: abi.encode(offer, address(0)),
+            deadline: block.timestamp,
+            wrappedNative: address(0)
+        });
     }
 
     /// @dev The borrower supplies collateral and takes the lender's offer.
@@ -274,19 +274,19 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
         collateralSupplies[0] = CollateralTransfer({collateralIndex: 0, assets: 2 * UNITS});
         OfferFill[] memory offerFills = _fills(_lendOffer());
         vm.prank(borrower);
-        bundles.midnightBundlesV2SupplyCollateralAndSellWithUnitsTarget(
-            market,
-            UNITS,
-            0,
-            false,
-            borrower,
-            collateralSupplies,
-            offerFills,
-            0,
-            address(0),
-            block.timestamp,
-            address(0)
-        );
+        bundles.midnightBundlesV2SupplyCollateralAndSellWithUnitsTarget({
+            market: market,
+            targetUnits: UNITS,
+            minSellerAssets: 0,
+            reduceOnly: false,
+            receiver: borrower,
+            collateralSupplies: collateralSupplies,
+            offerFills: offerFills,
+            referralFeePct: 0,
+            referralFeeRecipient: address(0),
+            deadline: block.timestamp,
+            wrappedNative: address(0)
+        });
     }
 
     /// @dev Same as testSupplyCollateralAndSellWithUnitsTarget, but the borrower chooses the assets it receives.
@@ -296,19 +296,19 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
         collateralSupplies[0] = CollateralTransfer({collateralIndex: 0, assets: 2 * UNITS});
         OfferFill[] memory offerFills = _fills(_lendOffer());
         vm.prank(borrower);
-        bundles.midnightBundlesV2SupplyCollateralAndSellWithAssetsTarget(
-            market,
-            UNITS / 2,
-            UNITS,
-            false,
-            borrower,
-            collateralSupplies,
-            offerFills,
-            0,
-            address(0),
-            block.timestamp,
-            address(0)
-        );
+        bundles.midnightBundlesV2SupplyCollateralAndSellWithAssetsTarget({
+            market: market,
+            targetSellerAssets: UNITS / 2,
+            maxUnits: UNITS,
+            reduceOnly: false,
+            receiver: borrower,
+            collateralSupplies: collateralSupplies,
+            offerFills: offerFills,
+            referralFeePct: 0,
+            referralFeeRecipient: address(0),
+            deadline: block.timestamp,
+            wrappedNative: address(0)
+        });
     }
 
     /// @dev The lender takes the borrower's offer.
@@ -316,21 +316,21 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
         testMakeBorrow();
         OfferFill[] memory offerFills = _fills(_borrowOffer());
         vm.prank(lender);
-        bundles.midnightBundlesV2BuyWithUnitsTargetAndWithdrawCollateral(
-            market,
-            UNITS,
-            UNITS,
-            false,
-            false,
-            offerFills,
-            new CollateralTransfer[](0),
-            address(0),
-            0,
-            address(0),
-            type(uint256).max,
-            block.timestamp,
-            address(0)
-        );
+        bundles.midnightBundlesV2BuyWithUnitsTargetAndWithdrawCollateral({
+            market: market,
+            targetUnits: UNITS,
+            maxBuyerAssets: UNITS,
+            reduceOnly: false,
+            repayEnabled: false,
+            offerFills: offerFills,
+            collateralWithdrawals: new CollateralTransfer[](0),
+            collateralReceiver: address(0),
+            referralFeePct: 0,
+            referralFeeRecipient: address(0),
+            maxContinuousFee: type(uint256).max,
+            deadline: block.timestamp,
+            wrappedNative: address(0)
+        });
     }
 
     /// @dev Same as testBuyWithUnitsTarget, but the lender chooses the assets it pays.
@@ -338,21 +338,21 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
         testMakeBorrow();
         OfferFill[] memory offerFills = _fills(_borrowOffer());
         vm.prank(lender);
-        bundles.midnightBundlesV2BuyWithAssetsTargetAndWithdrawCollateral(
-            market,
-            UNITS / 2,
-            0,
-            false,
-            false,
-            offerFills,
-            new CollateralTransfer[](0),
-            address(0),
-            0,
-            address(0),
-            type(uint256).max,
-            block.timestamp,
-            address(0)
-        );
+        bundles.midnightBundlesV2BuyWithAssetsTargetAndWithdrawCollateral({
+            market: market,
+            targetBuyerAssets: UNITS / 2,
+            minUnits: 0,
+            reduceOnly: false,
+            repayEnabled: false,
+            offerFills: offerFills,
+            collateralWithdrawals: new CollateralTransfer[](0),
+            collateralReceiver: address(0),
+            referralFeePct: 0,
+            referralFeeRecipient: address(0),
+            maxContinuousFee: type(uint256).max,
+            deadline: block.timestamp,
+            wrappedNative: address(0)
+        });
     }
 
     /// @dev The borrower repays all its debt and withdraws all its collateral.
@@ -363,21 +363,21 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
         deal(address(loanToken), borrower, UNITS);
         vm.startPrank(borrower);
         safeApprove(loanToken, address(bundles), UNITS);
-        bundles.midnightBundlesV2BuyWithUnitsTargetAndWithdrawCollateral(
-            market,
-            type(uint256).max,
-            UNITS,
-            false,
-            true,
-            new OfferFill[](0),
-            collateralWithdrawals,
-            borrower,
-            0,
-            address(0),
-            type(uint256).max,
-            block.timestamp,
-            address(0)
-        );
+        bundles.midnightBundlesV2BuyWithUnitsTargetAndWithdrawCollateral({
+            market: market,
+            targetUnits: type(uint256).max,
+            maxBuyerAssets: UNITS,
+            reduceOnly: false,
+            repayEnabled: true,
+            offerFills: new OfferFill[](0),
+            collateralWithdrawals: collateralWithdrawals,
+            collateralReceiver: borrower,
+            referralFeePct: 0,
+            referralFeeRecipient: address(0),
+            maxContinuousFee: type(uint256).max,
+            deadline: block.timestamp,
+            wrappedNative: address(0)
+        });
         vm.stopPrank();
     }
 
@@ -385,19 +385,19 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
     function testWithdrawCredit() public {
         testRepayAndWithdrawCollateral();
         vm.prank(lender);
-        bundles.midnightBundlesV2SupplyCollateralAndSellWithUnitsTarget(
-            market,
-            type(uint256).max,
-            0,
-            true,
-            lender,
-            new CollateralTransfer[](0),
-            new OfferFill[](0),
-            0,
-            address(0),
-            block.timestamp,
-            address(0)
-        );
+        bundles.midnightBundlesV2SupplyCollateralAndSellWithUnitsTarget({
+            market: market,
+            targetUnits: type(uint256).max,
+            minSellerAssets: 0,
+            reduceOnly: true,
+            receiver: lender,
+            collateralSupplies: new CollateralTransfer[](0),
+            offerFills: new OfferFill[](0),
+            referralFeePct: 0,
+            referralFeeRecipient: address(0),
+            deadline: block.timestamp,
+            wrappedNative: address(0)
+        });
     }
 
     function _lendOffer() internal view returns (Offer memory offer) {

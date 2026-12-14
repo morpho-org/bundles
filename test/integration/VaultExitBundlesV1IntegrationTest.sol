@@ -112,9 +112,13 @@ contract VaultExitBundlesV1IntegrationTest is TokenTest {
         Permit memory noSharesPermit;
         vm.startPrank(user);
         vaultV1.approve(address(bundles), vaultV1.balanceOf(user));
-        bundles.vaultExitBundlesV1InKindRedemptionVaultV1(
-            address(vaultV1), marketParamsList, EXIT_ASSETS, noSharesPermit, block.timestamp
-        );
+        bundles.vaultExitBundlesV1InKindRedemptionVaultV1({
+            vault: address(vaultV1),
+            marketParamsList: marketParamsList,
+            exitAssets: EXIT_ASSETS,
+            sharesPermit: noSharesPermit,
+            deadline: block.timestamp
+        });
         vm.stopPrank();
     }
 
@@ -135,9 +139,14 @@ contract VaultExitBundlesV1IntegrationTest is TokenTest {
         Permit memory noSharesPermit;
         vm.startPrank(user);
         vaultV2.approve(address(bundles), vaultV2.balanceOf(user));
-        bundles.vaultExitBundlesV1InKindRedemptionVaultV2(
-            address(vaultV2), adapter, marketParamsList, EXIT_ASSETS, noSharesPermit, block.timestamp
-        );
+        bundles.vaultExitBundlesV1InKindRedemptionVaultV2({
+            vault: address(vaultV2),
+            adapter: adapter,
+            marketParamsList: marketParamsList,
+            exitAssets: EXIT_ASSETS,
+            sharesPermit: noSharesPermit,
+            deadline: block.timestamp
+        });
         vm.stopPrank();
     }
 
@@ -154,9 +163,16 @@ contract VaultExitBundlesV1IntegrationTest is TokenTest {
         Permit memory noSharesPermit;
         vm.startPrank(user);
         vaultV2.approve(address(bundles), vaultV2.balanceOf(user));
-        bundles.vaultExitBundlesV1ForceWithdrawVaultV2(
-            address(vaultV2), adapter, EXIT_ASSETS, 0, noSharesPermit, 0, address(0), block.timestamp
-        );
+        bundles.vaultExitBundlesV1ForceWithdrawVaultV2({
+            vault: address(vaultV2),
+            adapter: adapter,
+            exitAssets: EXIT_ASSETS,
+            minSharePriceE27: 0,
+            sharesPermit: noSharesPermit,
+            referralFeePct: 0,
+            referralFeeRecipient: address(0),
+            deadline: block.timestamp
+        });
         vm.stopPrank();
     }
 

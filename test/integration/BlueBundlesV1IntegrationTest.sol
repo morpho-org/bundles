@@ -140,9 +140,14 @@ contract BlueBundlesV1IntegrationTest is TokenTest {
         deal(address(loanToken), user, ASSETS);
         vm.startPrank(user);
         safeApprove(loanToken, address(bundles), ASSETS);
-        bundles.blueBundlesV1Supply(
-            marketParams, ASSETS, TokenPermit({kind: PermitKind.None, data: ""}), 0, address(0), block.timestamp
-        );
+        bundles.blueBundlesV1Supply({
+            marketParams: marketParams,
+            assets: ASSETS,
+            loanTokenPermit: TokenPermit({kind: PermitKind.None, data: ""}),
+            referralFeePct: 0,
+            referralFeeRecipient: address(0),
+            deadline: block.timestamp
+        });
         vm.stopPrank();
     }
 
@@ -152,9 +157,16 @@ contract BlueBundlesV1IntegrationTest is TokenTest {
         vm.startPrank(user);
         SignedAuthorization memory noSignedAuthorization;
         morpho.setAuthorization(address(bundles), true);
-        bundles.blueBundlesV1Withdraw(
-            marketParams, 0, shares, noSignedAuthorization, new PublicAllocations[](0), 0, address(0), block.timestamp
-        );
+        bundles.blueBundlesV1Withdraw({
+            marketParams: marketParams,
+            withdrawAssets: 0,
+            withdrawShares: shares,
+            signedAuthorization: noSignedAuthorization,
+            reallocations: new PublicAllocations[](0),
+            referralFeePct: 0,
+            referralFeeRecipient: address(0),
+            deadline: block.timestamp
+        });
         vm.stopPrank();
     }
 
@@ -176,18 +188,18 @@ contract BlueBundlesV1IntegrationTest is TokenTest {
         morpho.setAuthorization(address(bundles), true);
         deal(address(collateralToken), user, COLLATERAL);
         safeApprove(collateralToken, address(bundles), COLLATERAL);
-        bundles.blueBundlesV1SupplyCollateralAndBorrow(
-            marketParams,
-            COLLATERAL,
-            ASSETS,
-            0.8e18,
-            TokenPermit({kind: PermitKind.None, data: ""}),
-            noSignedAuthorization,
-            reallocations,
-            0,
-            address(0),
-            block.timestamp
-        );
+        bundles.blueBundlesV1SupplyCollateralAndBorrow({
+            marketParams: marketParams,
+            collateralAssets: COLLATERAL,
+            borrowAssets: ASSETS,
+            maxLtv: 0.8e18,
+            collateralPermit: TokenPermit({kind: PermitKind.None, data: ""}),
+            signedAuthorization: noSignedAuthorization,
+            reallocations: reallocations,
+            referralFeePct: 0,
+            referralFeeRecipient: address(0),
+            deadline: block.timestamp
+        });
         vm.stopPrank();
     }
 
@@ -198,19 +210,19 @@ contract BlueBundlesV1IntegrationTest is TokenTest {
         vm.startPrank(user);
         deal(address(loanToken), user, ASSETS);
         safeApprove(loanToken, address(bundles), ASSETS);
-        bundles.blueBundlesV1RepayAndWithdrawCollateral(
-            marketParams,
-            0,
-            type(uint256).max,
-            ASSETS,
-            COLLATERAL,
-            0.8e18,
-            TokenPermit({kind: PermitKind.None, data: ""}),
-            noSignedAuthorization,
-            0,
-            address(0),
-            block.timestamp
-        );
+        bundles.blueBundlesV1RepayAndWithdrawCollateral({
+            marketParams: marketParams,
+            repayAssets: 0,
+            repayShares: type(uint256).max,
+            maxRepayAssets: ASSETS,
+            collateralAssets: COLLATERAL,
+            maxLtv: 0.8e18,
+            loanTokenPermit: TokenPermit({kind: PermitKind.None, data: ""}),
+            signedAuthorization: noSignedAuthorization,
+            referralFeePct: 0,
+            referralFeeRecipient: address(0),
+            deadline: block.timestamp
+        });
         vm.stopPrank();
     }
 
@@ -231,23 +243,30 @@ contract BlueBundlesV1IntegrationTest is TokenTest {
         SignedAuthorization memory noSignedAuthorization;
         // Already authorized from testSupplyCollateralAndBorrow.
         vm.prank(user);
-        bundles.blueBundlesV1MigrateBorrowPosition(
-            marketParams, destMarketParams, 0.9e18, noSignedAuthorization, reallocations, 0, address(0), block.timestamp
-        );
+        bundles.blueBundlesV1MigrateBorrowPosition({
+            sourceMarketParams: marketParams,
+            destMarketParams: destMarketParams,
+            maxLtv: 0.9e18,
+            signedAuthorization: noSignedAuthorization,
+            reallocations: reallocations,
+            referralFeePct: 0,
+            referralFeeRecipient: address(0),
+            deadline: block.timestamp
+        });
     }
 
     /// @dev The only test of this file that sends native tokens: it is there to test the wrapping path.
     function testSupplyNative() public {
         vm.deal(user, ASSETS);
         vm.prank(user);
-        bundles.blueBundlesV1Supply{value: ASSETS}(
-            nativeLoanMarketParams,
-            ASSETS,
-            TokenPermit({kind: PermitKind.None, data: ""}),
-            0,
-            address(0),
-            block.timestamp
-        );
+        bundles.blueBundlesV1Supply{value: ASSETS}({
+            marketParams: nativeLoanMarketParams,
+            assets: ASSETS,
+            loanTokenPermit: TokenPermit({kind: PermitKind.None, data: ""}),
+            referralFeePct: 0,
+            referralFeeRecipient: address(0),
+            deadline: block.timestamp
+        });
     }
 
     function _submitAndSet(bytes memory data) internal {
