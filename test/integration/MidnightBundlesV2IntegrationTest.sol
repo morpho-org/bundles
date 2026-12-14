@@ -37,9 +37,6 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
     ITestToken internal loanToken;
     ITestToken internal collateralToken;
     Market internal market;
-    /// @dev Same as market, with the wrapped-native token as collateral.
-    Market internal nativeMarket;
-    WETHMock internal wrappedNative;
     /// @dev The Blue market where the lender's assets are parked.
     MarketParams internal blueMarket;
 
@@ -72,21 +69,6 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
                 })
             );
 
-        wrappedNative = new WETHMock();
-        nativeMarket.chainId = block.chainid;
-        nativeMarket.midnight = address(midnight);
-        nativeMarket.loanToken = address(loanToken);
-        nativeMarket.maturity = block.timestamp + 100 days;
-        nativeMarket.collateralParams
-            .push(
-                CollateralParams({
-                    token: address(wrappedNative),
-                    lltv: 0.8e18,
-                    liquidationCursor: 0.25e18,
-                    oracle: address(new Oracle())
-                })
-            );
-
         OracleMock blueOracle = new OracleMock();
         blueOracle.setPrice(ORACLE_PRICE_SCALE);
         vm.startPrank(owner);
@@ -109,10 +91,8 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
         vm.stopPrank();
 
         deal(address(collateralToken), borrower, 2 * UNITS);
-        vm.deal(borrower, 2 * UNITS);
         vm.startPrank(borrower);
         safeApprove(collateralToken, address(bundles), 2 * UNITS);
-        wrappedNative.approve(address(bundles), 2 * UNITS);
         midnight.setIsAuthorized(address(bundles), true, borrower);
         vm.stopPrank();
     }
@@ -172,11 +152,20 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
     /// @dev Same as testMakeBorrow, with the collateral sent as native tokens.
     /// @dev The only test of this file that sends native tokens: it is there to test the wrapping path.
     function testMakeBorrowNative() public {
+        WETHMock wrappedNative = new WETHMock();
+        Market memory nativeMarket = market;
+        nativeMarket.collateralParams = new CollateralParams[](1);
+        nativeMarket.collateralParams[0] = CollateralParams({
+            token: address(wrappedNative), lltv: 0.8e18, liquidationCursor: 0.25e18, oracle: address(new Oracle())
+        });
+        vm.deal(borrower, 2 * UNITS);
+        vm.startPrank(borrower);
+        wrappedNative.approve(address(bundles), 2 * UNITS);
+
         Offer memory offer = _borrowOffer();
         offer.market = nativeMarket;
         CollateralTransfer[] memory collateralSupplies = new CollateralTransfer[](1);
         collateralSupplies[0] = CollateralTransfer({collateralIndex: 0, assets: 2 * UNITS});
-        vm.prank(borrower);
         bundles.midnightBundlesV2CancelAndMake{value: 2 * UNITS}(
             blueMarket,
             0,
@@ -196,6 +185,7 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
             block.timestamp,
             address(wrappedNative)
         );
+        vm.stopPrank();
     }
 
     /// @dev The lender cancels its offer and makes it again.
