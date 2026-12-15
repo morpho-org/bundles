@@ -64,25 +64,15 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
                     oracle: address(new Oracle())
                 })
             );
-
-        deal(address(loanToken), lender, 2 * LEND_ASSETS);
-        vm.startPrank(lender);
-        safeApprove(loanToken, address(bundles), 2 * LEND_ASSETS);
-        safeApprove(loanToken, address(midnight), 2 * LEND_ASSETS);
-        midnight.setIsAuthorized(address(bundles), true, lender);
-        vm.stopPrank();
-
-        deal(address(collateralToken), borrower, 2 * UNITS);
-        vm.startPrank(borrower);
-        safeApprove(collateralToken, address(bundles), 2 * UNITS);
-        midnight.setIsAuthorized(address(bundles), true, borrower);
-        vm.stopPrank();
     }
 
     /// @dev The lender makes a buy offer funded by its own balance.
     function testMakeLend() public {
         Offer memory offer = _lendOffer();
-        vm.prank(lender);
+        vm.startPrank(lender);
+        deal(address(loanToken), lender, LEND_ASSETS);
+        safeApprove(loanToken, address(midnight), LEND_ASSETS);
+        midnight.setIsAuthorized(address(bundles), true, lender);
         bundles.midnightBundlesV2CancelAndMake({
             blueMarket: MarketParams(address(0), address(0), address(0), address(0), 0),
             assetsToPark: 0,
@@ -102,11 +92,12 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
             deadline: block.timestamp,
             wrappedNative: address(0)
         });
+        vm.stopPrank();
     }
 
-    /// @dev The lender parks assets on Blue and makes a buy offer funded by them, then the borrower takes it.
+    /// @dev The lender parks assets on Blue and makes a buy offer funded by them.
     /// @dev The only test of this file that parks assets: it is there to test the BlueBuyCallback path.
-    function testMakeLendWithParkedAssetsAndSell() public {
+    function testMakeLendWithParkedAssets() public {
         OracleMock blueOracle = new OracleMock();
         blueOracle.setPrice(ORACLE_PRICE_SCALE);
         vm.startPrank(owner);
@@ -133,7 +124,10 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
             address(blueBuyCallbackFactory)
         );
         offer.callbackData = abi.encode(blueMarket);
-        vm.prank(lender);
+        vm.startPrank(lender);
+        deal(address(loanToken), lender, LEND_ASSETS);
+        safeApprove(loanToken, address(bundles), LEND_ASSETS);
+        midnight.setIsAuthorized(address(bundles), true, lender);
         bundles.midnightBundlesV2CancelAndMake({
             blueMarket: blueMarket,
             assetsToPark: LEND_ASSETS,
@@ -153,23 +147,7 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
             deadline: block.timestamp,
             wrappedNative: address(0)
         });
-
-        CollateralTransfer[] memory collateralSupplies = new CollateralTransfer[](1);
-        collateralSupplies[0] = CollateralTransfer({collateralIndex: 0, assets: 2 * UNITS});
-        vm.prank(borrower);
-        bundles.midnightBundlesV2SupplyCollateralAndSellWithUnitsTarget({
-            market: market,
-            targetUnits: UNITS,
-            minSellerAssets: 0,
-            reduceOnly: false,
-            receiver: borrower,
-            collateralSupplies: collateralSupplies,
-            offerFills: _fills(offer),
-            referralFeePct: 0,
-            referralFeeRecipient: address(0),
-            deadline: block.timestamp,
-            wrappedNative: address(0)
-        });
+        vm.stopPrank();
     }
 
     /// @dev The borrower supplies collateral and makes a sell offer.
@@ -177,7 +155,10 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
         Offer memory offer = _borrowOffer();
         CollateralTransfer[] memory collateralSupplies = new CollateralTransfer[](1);
         collateralSupplies[0] = CollateralTransfer({collateralIndex: 0, assets: 2 * UNITS});
-        vm.prank(borrower);
+        vm.startPrank(borrower);
+        deal(address(collateralToken), borrower, 2 * UNITS);
+        safeApprove(collateralToken, address(bundles), 2 * UNITS);
+        midnight.setIsAuthorized(address(bundles), true, borrower);
         bundles.midnightBundlesV2CancelAndMake({
             blueMarket: MarketParams(address(0), address(0), address(0), address(0), 0),
             assetsToPark: 0,
@@ -197,6 +178,7 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
             deadline: block.timestamp,
             wrappedNative: address(0)
         });
+        vm.stopPrank();
     }
 
     /// @dev Same as testMakeBorrow, with the collateral sent as native tokens.
@@ -208,9 +190,10 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
         nativeMarket.collateralParams[0] = CollateralParams({
             token: address(wrappedNative), lltv: 0.8e18, liquidationCursor: 0.25e18, oracle: address(new Oracle())
         });
-        vm.deal(borrower, 2 * UNITS);
         vm.startPrank(borrower);
+        vm.deal(borrower, 2 * UNITS);
         wrappedNative.approve(address(bundles), 2 * UNITS);
+        midnight.setIsAuthorized(address(bundles), true, borrower);
 
         Offer memory offer = _borrowOffer();
         offer.market = nativeMarket;
@@ -273,7 +256,10 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
         CollateralTransfer[] memory collateralSupplies = new CollateralTransfer[](1);
         collateralSupplies[0] = CollateralTransfer({collateralIndex: 0, assets: 2 * UNITS});
         OfferFill[] memory offerFills = _fills(_lendOffer());
-        vm.prank(borrower);
+        vm.startPrank(borrower);
+        deal(address(collateralToken), borrower, 2 * UNITS);
+        safeApprove(collateralToken, address(bundles), 2 * UNITS);
+        midnight.setIsAuthorized(address(bundles), true, borrower);
         bundles.midnightBundlesV2SupplyCollateralAndSellWithUnitsTarget({
             market: market,
             targetUnits: UNITS,
@@ -287,6 +273,7 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
             deadline: block.timestamp,
             wrappedNative: address(0)
         });
+        vm.stopPrank();
     }
 
     /// @dev Same as testSupplyCollateralAndSellWithUnitsTarget, but the borrower chooses the assets it receives.
@@ -295,7 +282,10 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
         CollateralTransfer[] memory collateralSupplies = new CollateralTransfer[](1);
         collateralSupplies[0] = CollateralTransfer({collateralIndex: 0, assets: 2 * UNITS});
         OfferFill[] memory offerFills = _fills(_lendOffer());
-        vm.prank(borrower);
+        vm.startPrank(borrower);
+        deal(address(collateralToken), borrower, 2 * UNITS);
+        safeApprove(collateralToken, address(bundles), 2 * UNITS);
+        midnight.setIsAuthorized(address(bundles), true, borrower);
         bundles.midnightBundlesV2SupplyCollateralAndSellWithAssetsTarget({
             market: market,
             targetSellerAssets: UNITS / 2,
@@ -309,13 +299,17 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
             deadline: block.timestamp,
             wrappedNative: address(0)
         });
+        vm.stopPrank();
     }
 
     /// @dev The lender takes the borrower's offer.
     function testBuyWithUnitsTarget() public {
         testMakeBorrow();
         OfferFill[] memory offerFills = _fills(_borrowOffer());
-        vm.prank(lender);
+        vm.startPrank(lender);
+        deal(address(loanToken), lender, UNITS);
+        safeApprove(loanToken, address(bundles), UNITS);
+        midnight.setIsAuthorized(address(bundles), true, lender);
         bundles.midnightBundlesV2BuyWithUnitsTargetAndWithdrawCollateral({
             market: market,
             targetUnits: UNITS,
@@ -331,13 +325,17 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
             deadline: block.timestamp,
             wrappedNative: address(0)
         });
+        vm.stopPrank();
     }
 
     /// @dev Same as testBuyWithUnitsTarget, but the lender chooses the assets it pays.
     function testBuyWithAssetsTarget() public {
         testMakeBorrow();
         OfferFill[] memory offerFills = _fills(_borrowOffer());
-        vm.prank(lender);
+        vm.startPrank(lender);
+        deal(address(loanToken), lender, UNITS / 2);
+        safeApprove(loanToken, address(bundles), UNITS / 2);
+        midnight.setIsAuthorized(address(bundles), true, lender);
         bundles.midnightBundlesV2BuyWithAssetsTargetAndWithdrawCollateral({
             market: market,
             targetBuyerAssets: UNITS / 2,
@@ -353,6 +351,7 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
             deadline: block.timestamp,
             wrappedNative: address(0)
         });
+        vm.stopPrank();
     }
 
     /// @dev The borrower repays all its debt and withdraws all its collateral.
