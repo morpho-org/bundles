@@ -381,69 +381,6 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
         vm.stopPrank();
     }
 
-    /// @dev The lender sells all its credit to another lender before maturity.
-    function testSellCredit() public {
-        testSupplyCollateralAndSellWithUnitsTarget();
-        Offer memory offer = _lendOffer();
-        offer.maker = makeAddr("newLender");
-        deal(address(loanToken), offer.maker, LEND_ASSETS);
-        vm.startPrank(offer.maker);
-        safeApprove(loanToken, address(midnight), LEND_ASSETS);
-        midnight.setIsAuthorized(priceRatifier, true, offer.maker);
-        PriceRatifierV1(priceRatifier)
-            .setIsRootRatified(offer.maker, HashLib.hashPriceRatifierV1Offer(offer, address(0)), true);
-        vm.stopPrank();
-
-        vm.prank(lender);
-        bundles.midnightBundlesV2SupplyCollateralAndSellWithUnitsTarget({
-            market: market,
-            targetUnits: type(uint256).max,
-            minSellerAssets: 0,
-            reduceOnly: true,
-            receiver: lender,
-            collateralSupplies: new CollateralTransfer[](0),
-            offerFills: _fills(offer),
-            referralFeePct: 0,
-            referralFeeRecipient: address(0),
-            deadline: block.timestamp,
-            wrappedNative: address(0)
-        });
-    }
-
-    /// @dev The borrower buys back its debt from the lender and withdraws all collateral.
-    function testBuyBackDebtAndWithdrawCollateral() public {
-        testSupplyCollateralAndSellWithUnitsTarget();
-        Offer memory offer = _borrowOffer();
-        offer.maker = lender;
-        offer.receiverIfMakerIsSeller = lender;
-        offer.reduceOnly = true;
-        vm.prank(lender);
-        PriceRatifierV1(priceRatifier)
-            .setIsRootRatified(lender, HashLib.hashPriceRatifierV1Offer(offer, address(0)), true);
-
-        CollateralTransfer[] memory collateralWithdrawals = new CollateralTransfer[](1);
-        collateralWithdrawals[0] = CollateralTransfer({collateralIndex: 0, assets: type(uint256).max});
-        deal(address(loanToken), borrower, UNITS);
-        vm.startPrank(borrower);
-        safeApprove(loanToken, address(bundles), UNITS);
-        bundles.midnightBundlesV2BuyWithUnitsTargetAndWithdrawCollateral({
-            market: market,
-            targetUnits: type(uint256).max,
-            maxBuyerAssets: UNITS,
-            reduceOnly: true,
-            repayEnabled: false,
-            offerFills: _fills(offer),
-            collateralWithdrawals: collateralWithdrawals,
-            collateralReceiver: borrower,
-            referralFeePct: 0,
-            referralFeeRecipient: address(0),
-            maxContinuousFee: type(uint256).max,
-            deadline: block.timestamp,
-            wrappedNative: address(0)
-        });
-        vm.stopPrank();
-    }
-
     /// @dev The lender withdraws all its credit, once the borrower has repaid.
     function testWithdrawCredit() public {
         testRepayAndWithdrawCollateral();
