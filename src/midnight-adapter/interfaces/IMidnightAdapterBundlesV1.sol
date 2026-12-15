@@ -15,7 +15,7 @@ interface IMidnightAdapterBundlesV1 {
     event MarketOrder(address indexed adapter, address indexed allocator);
 
     /// ERRORS ///
-    error BuyerAssetsTooHigh();
+    error BuyerPriceTooHigh();
     error ContinuousFeeAboveMax();
     error DeadlinePassed();
     error InconsistentLength();
@@ -26,7 +26,7 @@ interface IMidnightAdapterBundlesV1 {
     error OutOfOffers();
     error SellerAssetsTooLow();
     error Unauthorized();
-    error UnitsTooHigh();
+    error SellerPriceTooLow();
     error UnitsTooLow();
 
     /// STORAGE GETTERS ///
@@ -47,7 +47,7 @@ interface IMidnightAdapterBundlesV1 {
         Market memory market,
         uint256 targetUnits,
         uint256 maxUnfilledUnits,
-        uint256 maxBuyerAssets,
+        uint256 maxBuyerPrice,
         OfferFill[] memory offerFills,
         bytes[] calldata takerCallbackData,
         uint256 maxContinuousFee,
@@ -81,7 +81,7 @@ interface IMidnightAdapterBundlesV1 {
         Market memory market,
         uint256 targetSellerAssets,
         uint256 maxUnfilledSellerAssets,
-        uint256 maxUnits,
+        uint256 minSellerPrice,
         OfferFill[] memory offerFills,
         uint256 deadline
     ) external;

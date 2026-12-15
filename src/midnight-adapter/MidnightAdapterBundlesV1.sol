@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Morpho Association
 pragma solidity 0.8.34;
 
-import {Math} from "../../lib/metamorpho/lib/openzeppelin-contracts/contracts/utils/math/Math.sol";
+import {WAD} from "../../lib/vault-v2/lib/midnight/src/libraries/ConstantsLib.sol";
 import {IMidnight, Market, Offer} from "../../lib/vault-v2/lib/midnight/src/interfaces/IMidnight.sol";
 import {IBuyerAssetsBound} from "../../lib/vault-v2/lib/midnight/src/interfaces/ICallbacks.sol";
 import {
@@ -75,14 +75,14 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
     // On buys, takerCallbackData[i] selects the funding source for offerFills[i].
     // Use abi.encode(address(0), "", address(0)) for the vault's idle assets.
 
-    /// @dev The vault will pay at most maxBuyerAssets, scaled down pro rata for a partial fill (rounded down).
+    /// @dev The average buyer price in assets per unit (WAD, rounded up) must be at most maxBuyerPrice.
     /// @dev The adapter may leave up to maxUnfilledUnits of targetUnits unfilled.
     function midnightAdapterBundlesV1BuyWithUnitsTarget(
         address adapter,
         Market memory market,
         uint256 targetUnits,
         uint256 maxUnfilledUnits,
-        uint256 maxBuyerAssets,
+        uint256 maxBuyerPrice,
         OfferFill[] memory offerFills,
         bytes[] calldata takerCallbackData,
         uint256 maxContinuousFee,
@@ -117,9 +117,15 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
             } catch {}
         }
 
-        checkFill(targetUnits, filledUnits, maxUnfilledUnits);
-        if (filledUnits < targetUnits) maxBuyerAssets = Math.mulDiv(maxBuyerAssets, filledUnits, targetUnits);
-        require(filledBuyerAssets <= maxBuyerAssets, BuyerAssetsTooHigh());
+        require(
+            filledUnits == targetUnits
+                || (filledUnits > 0 && filledUnits < targetUnits && targetUnits - filledUnits <= maxUnfilledUnits),
+            OutOfOffers()
+        );
+        require(
+            filledUnits == 0 || UtilsLib.mulDivUp(filledBuyerAssets, WAD, filledUnits) <= maxBuyerPrice,
+            BuyerPriceTooHigh()
+        );
     }
 
     /// @dev The vault will receive at least minSellerAssets.
@@ -167,7 +173,11 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
             } catch {}
         }
 
-        checkFill(targetUnits, filledUnits, maxUnfilledUnits);
+        require(
+            filledUnits == targetUnits
+                || (filledUnits > 0 && filledUnits < targetUnits && targetUnits - filledUnits <= maxUnfilledUnits),
+            OutOfOffers()
+        );
         require(filledSellerAssets >= minSellerAssets, SellerAssetsTooLow());
     }
 
@@ -213,19 +223,25 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
             } catch {}
         }
 
-        checkFill(targetBuyerAssets, filledBuyerAssets, maxUnfilledBuyerAssets);
+        require(
+            filledBuyerAssets == targetBuyerAssets
+                || (filledBuyerAssets > 0
+                    && filledBuyerAssets < targetBuyerAssets
+                    && targetBuyerAssets - filledBuyerAssets <= maxUnfilledBuyerAssets),
+            OutOfOffers()
+        );
         require(filledUnits >= minUnits, UnitsTooLow());
     }
 
     /// @dev The vault may receive up to maxUnfilledSellerAssets less than targetSellerAssets.
     /// @dev If the adapter has credit, as much credit as possible is withdrawn to the vault before the take loop.
-    /// @dev The adapter will lose at most maxUnits, scaled down pro rata for a partial fill (rounded down).
+    /// @dev The average seller price in assets per unit (WAD, rounded down) must be at least minSellerPrice.
     function midnightAdapterBundlesV1SellWithAssetsTarget(
         address adapter,
         Market memory market,
         uint256 targetSellerAssets,
         uint256 maxUnfilledSellerAssets,
-        uint256 maxUnits,
+        uint256 minSellerPrice,
         OfferFill[] memory offerFills,
         uint256 deadline
     ) external {
@@ -259,19 +275,20 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
             } catch {}
         }
 
-        checkFill(targetSellerAssets, filledSellerAssets, maxUnfilledSellerAssets);
-        if (filledSellerAssets < targetSellerAssets) {
-            maxUnits = Math.mulDiv(maxUnits, filledSellerAssets, targetSellerAssets);
-        }
-        require(filledUnits <= maxUnits, UnitsTooHigh());
+        require(
+            filledSellerAssets == targetSellerAssets
+                || (filledSellerAssets > 0
+                    && filledSellerAssets < targetSellerAssets
+                    && targetSellerAssets - filledSellerAssets <= maxUnfilledSellerAssets),
+            OutOfOffers()
+        );
+        require(
+            filledUnits == 0 || UtilsLib.mulDivDown(filledSellerAssets, WAD, filledUnits) >= minSellerPrice,
+            SellerPriceTooLow()
+        );
     }
 
     /// INTERNAL FUNCTIONS ///
-
-    function checkFill(uint256 target, uint256 filled, uint256 maxUnfilled) internal pure {
-        if (filled == target) return;
-        require(filled > 0 && filled < target && target - filled <= maxUnfilled, OutOfOffers());
-    }
 
     function checkAdapter(address adapter) internal view returns (address vault) {
         vault = IMidnightAdapter(adapter).parentVault();

@@ -224,7 +224,7 @@ contract MidnightAdapterBundlesV1DifferentialTest is MidnightAdapterBundlesV1Set
         vm.recordLogs();
         vm.prank(allocator);
         bundle.midnightAdapterBundlesV1SellWithAssetsTarget(
-            address(adapter), market, target, 0, type(uint256).max, offerFills, vm.getBlockTimestamp()
+            address(adapter), market, target, 0, 0, offerFills, vm.getBlockTimestamp()
         );
         assertSameTakes(v2, recordedTakes());
     }
@@ -370,7 +370,7 @@ contract MidnightAdapterBundlesV1DifferentialTest is MidnightAdapterBundlesV1Set
         vm.recordLogs();
         vm.prank(allocator);
         bundle.midnightAdapterBundlesV1SellWithAssetsTarget(
-            address(adapter), market, target, 0, type(uint256).max, offerFills, vm.getBlockTimestamp()
+            address(adapter), market, target, 0, 0, offerFills, vm.getBlockTimestamp()
         );
         assertSameTakesOrNone(v2, recordedTakes());
         assertEq(v2Proceeds, target, "V2 hit the target");

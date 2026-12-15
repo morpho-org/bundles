@@ -637,13 +637,7 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
         vm.recordLogs();
         vm.prank(allocator);
         bundle.midnightAdapterBundlesV1SellWithAssetsTarget(
-            address(adapter),
-            market,
-            targetSellerAssets,
-            0,
-            type(uint256).max,
-            twoBuyFills(10_000e18),
-            vm.getBlockTimestamp()
+            address(adapter), market, targetSellerAssets, 0, 0, twoBuyFills(10_000e18), vm.getBlockTimestamp()
         );
         TakeTotals memory totals = sumTakeEvents();
 
@@ -654,14 +648,14 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
         assertBundleHoldsNothing();
     }
 
-    function testSellWithAssetsTargetUnitsTooHigh() public {
+    function testSellWithAssetsTargetSellerPriceTooLow() public {
         buyWithAssets(allocator, 15_000e18, 0, twoSellFills(10_000e18));
         relaxSaleGuardrails();
 
         vm.prank(allocator);
-        vm.expectRevert(IMidnightAdapterBundlesV1.UnitsTooHigh.selector);
+        vm.expectRevert(IMidnightAdapterBundlesV1.SellerPriceTooLow.selector);
         bundle.midnightAdapterBundlesV1SellWithAssetsTarget(
-            address(adapter), market, 12_000e18, 0, 12_000e18, twoBuyFills(10_000e18), vm.getBlockTimestamp()
+            address(adapter), market, 12_000e18, 0, WAD, twoBuyFills(10_000e18), vm.getBlockTimestamp()
         );
     }
 
@@ -680,7 +674,7 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
             market,
             targetUnits,
             0,
-            targetUnits,
+            WAD,
             twoSellFills(10_000e18),
             idleFunding(2),
             type(uint256).max,
@@ -688,16 +682,16 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
         );
         TakeTotals memory totals = sumTakeEvents();
 
-        // The bundle's computed buyer assets equal the sum of Midnight's Take events: one less is refused.
+        // Check the rounded average price against the sum of the Take events.
         vm.revertToState(snapshot);
         vm.prank(allocator);
-        vm.expectRevert(IMidnightAdapterBundlesV1.BuyerAssetsTooHigh.selector);
+        vm.expectRevert(IMidnightAdapterBundlesV1.BuyerPriceTooHigh.selector);
         bundle.midnightAdapterBundlesV1BuyWithUnitsTarget(
             address(adapter),
             market,
             targetUnits,
             0,
-            totals.buyerAssets - 1,
+            totals.buyerAssets.mulDivUp(WAD, targetUnits) - 1,
             twoSellFills(10_000e18),
             idleFunding(2),
             type(uint256).max,
@@ -709,7 +703,7 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
             market,
             targetUnits,
             0,
-            totals.buyerAssets,
+            totals.buyerAssets.mulDivUp(WAD, targetUnits),
             twoSellFills(10_000e18),
             idleFunding(2),
             type(uint256).max,
@@ -723,15 +717,15 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
         assertBundleHoldsNothing();
     }
 
-    function testBuyWithUnitsTargetBuyerAssetsTooHigh() public {
+    function testBuyWithUnitsTargetBuyerPriceTooHigh() public {
         vm.prank(allocator);
-        vm.expectRevert(IMidnightAdapterBundlesV1.BuyerAssetsTooHigh.selector);
+        vm.expectRevert(IMidnightAdapterBundlesV1.BuyerPriceTooHigh.selector);
         bundle.midnightAdapterBundlesV1BuyWithUnitsTarget(
             address(adapter),
             market,
             15_000e18,
             0,
-            14_000e18,
+            0.95e18,
             twoSellFills(10_000e18),
             idleFunding(2),
             type(uint256).max,
@@ -797,13 +791,7 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
         vm.recordLogs();
         vm.prank(allocator);
         bundle.midnightAdapterBundlesV1SellWithAssetsTarget(
-            address(adapter),
-            market,
-            targetSellerAssets,
-            0,
-            credit,
-            twoBuyFills(OFFER_UNITS / 2),
-            vm.getBlockTimestamp()
+            address(adapter), market, targetSellerAssets, 0, 0, twoBuyFills(OFFER_UNITS / 2), vm.getBlockTimestamp()
         );
         TakeTotals memory totals = sumTakeEvents();
 
@@ -1081,7 +1069,7 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
         assertEq(loanToken.balanceOf(address(vault)) - balanceBefore, credit - 1);
     }
 
-    function testPartialSellScalesMaxUnitsDown() public {
+    function testPartialSellChecksMinSellerPrice() public {
         buyWithAssets(allocator, 15_000e18, 0, twoSellFills(10_000e18));
         repayFromBorrower(4_000e18);
         OfferFill[] memory fills = new OfferFill[](0);
@@ -1089,29 +1077,29 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
         vm.startPrank(allocator);
         vm.expectRevert(IMidnightAdapterBundlesV1.OutOfOffers.selector);
         bundle.midnightAdapterBundlesV1SellWithAssetsTarget(
-            address(adapter), market, 8_000e18, 4_000e18 - 1, 8_000e18, fills, vm.getBlockTimestamp()
+            address(adapter), market, 8_000e18, 4_000e18 - 1, WAD, fills, vm.getBlockTimestamp()
         );
-        vm.expectRevert(IMidnightAdapterBundlesV1.UnitsTooHigh.selector);
+        vm.expectRevert(IMidnightAdapterBundlesV1.SellerPriceTooLow.selector);
         bundle.midnightAdapterBundlesV1SellWithAssetsTarget(
-            address(adapter), market, 8_000e18, 4_000e18, 8_000e18 - 1, fills, vm.getBlockTimestamp()
+            address(adapter), market, 8_000e18, 4_000e18, WAD + 1, fills, vm.getBlockTimestamp()
         );
         bundle.midnightAdapterBundlesV1SellWithAssetsTarget(
-            address(adapter), market, 8_000e18, 4_000e18, 8_000e18, fills, vm.getBlockTimestamp()
+            address(adapter), market, 8_000e18, 4_000e18, WAD, fills, vm.getBlockTimestamp()
         );
         vm.stopPrank();
         assertEq(midnight.withdrawable(id), 0);
     }
 
-    function testPartialBuyScalesMaxBuyerAssetsDown() public {
+    function testPartialBuyChecksMaxBuyerPrice() public {
         OfferFill[] memory fills = twoSellFills(5_000e18);
         vm.startPrank(allocator);
-        vm.expectRevert(IMidnightAdapterBundlesV1.BuyerAssetsTooHigh.selector);
+        vm.expectRevert(IMidnightAdapterBundlesV1.BuyerPriceTooHigh.selector);
         bundle.midnightAdapterBundlesV1BuyWithUnitsTarget(
             address(adapter),
             market,
             20_000e18,
             10_000e18,
-            15_000e18,
+            0.75e18,
             fills,
             idleFunding(2),
             type(uint256).max,
@@ -1202,7 +1190,7 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
         vm.recordLogs();
         vm.prank(allocator);
         bundle.midnightAdapterBundlesV1SellWithAssetsTarget(
-            address(adapter), market, 9_000e18, 0, type(uint256).max, twoBuyFills(10_000e18), vm.getBlockTimestamp()
+            address(adapter), market, 9_000e18, 0, 0, twoBuyFills(10_000e18), vm.getBlockTimestamp()
         );
         TakeTotals memory totals = sumTakeEvents();
 
@@ -1241,7 +1229,7 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
         expectMarketOrder();
         vm.prank(allocator);
         bundle.midnightAdapterBundlesV1SellWithAssetsTarget(
-            address(adapter), market, 1_000e18, 0, type(uint256).max, new OfferFill[](0), vm.getBlockTimestamp()
+            address(adapter), market, 1_000e18, 0, 0, new OfferFill[](0), vm.getBlockTimestamp()
         );
 
         assertEq(midnight.withdrawable(id), 0, "all withdrawn");
@@ -1291,7 +1279,7 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
         );
     }
 
-    /// @dev The withdrawn units count one for one towards both slippage limits, tight to the wei.
+    /// @dev The withdrawn units count one for one towards proceeds and the average seller price.
     function testSellSlippageLimitsCountTheWithdrawal() public {
         buyWithAssets(allocator, 15_000e18, 0, twoSellFills(10_000e18));
         relaxSaleGuardrails();
@@ -1316,18 +1304,30 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
         vm.recordLogs();
         vm.prank(allocator);
         bundle.midnightAdapterBundlesV1SellWithAssetsTarget(
-            address(adapter), market, 9_000e18, 0, type(uint256).max, twoBuyFills(10_000e18), vm.getBlockTimestamp()
+            address(adapter), market, 9_000e18, 0, 0, twoBuyFills(10_000e18), vm.getBlockTimestamp()
         );
         uint256 units = 4_000e18 + sumTakeEvents().units;
         vm.revertToState(snapshot);
         vm.prank(allocator);
-        vm.expectRevert(IMidnightAdapterBundlesV1.UnitsTooHigh.selector);
+        vm.expectRevert(IMidnightAdapterBundlesV1.SellerPriceTooLow.selector);
         bundle.midnightAdapterBundlesV1SellWithAssetsTarget(
-            address(adapter), market, 9_000e18, 0, units - 1, twoBuyFills(10_000e18), vm.getBlockTimestamp()
+            address(adapter),
+            market,
+            9_000e18,
+            0,
+            uint256(9_000e18).mulDivDown(WAD, units) + 1,
+            twoBuyFills(10_000e18),
+            vm.getBlockTimestamp()
         );
         vm.prank(allocator);
         bundle.midnightAdapterBundlesV1SellWithAssetsTarget(
-            address(adapter), market, 9_000e18, 0, units, twoBuyFills(10_000e18), vm.getBlockTimestamp()
+            address(adapter),
+            market,
+            9_000e18,
+            0,
+            uint256(9_000e18).mulDivDown(WAD, units),
+            twoBuyFills(10_000e18),
+            vm.getBlockTimestamp()
         );
     }
 
@@ -1344,7 +1344,7 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
         vm.prank(sentinel);
         vm.expectRevert(IMidnightAdapterBundlesV1.Unauthorized.selector);
         bundle.midnightAdapterBundlesV1SellWithAssetsTarget(
-            address(adapter), market, 3_000e18, 0, type(uint256).max, new OfferFill[](0), vm.getBlockTimestamp()
+            address(adapter), market, 3_000e18, 0, 0, new OfferFill[](0), vm.getBlockTimestamp()
         );
         assertEq(midnight.withdrawable(id), 4_000e18, "nothing withdrawn");
     }
@@ -1463,9 +1463,7 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
                 deadline
             );
         } else if (kind == 2) {
-            bundle.midnightAdapterBundlesV1SellWithAssetsTarget(
-                address(adapter), market, 1e18, 0, type(uint256).max, fills, deadline
-            );
+            bundle.midnightAdapterBundlesV1SellWithAssetsTarget(address(adapter), market, 1e18, 0, 0, fills, deadline);
         } else {
             bundle.midnightAdapterBundlesV1SellWithUnitsTarget(address(adapter), market, 1e18, 0, 0, fills, deadline);
         }
@@ -1604,7 +1602,7 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
 
         vm.prank(allocator);
         bundle.midnightAdapterBundlesV1SellWithAssetsTarget(
-            address(adapter), market, 7_000e18, 0, type(uint256).max, fills, vm.getBlockTimestamp()
+            address(adapter), market, 7_000e18, 0, 0, fills, vm.getBlockTimestamp()
         );
 
         assertEq(midnight.consumed(smallBorrower, fills[0].offer.group), 5_000e18, "capped at the maker's debt");
@@ -1667,7 +1665,7 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
         );
         vm.prank(allocator);
         bundle.midnightAdapterBundlesV1SellWithAssetsTarget(
-            address(adapter), market, 1_000e18, 0, type(uint256).max, twoBuyFills(10_000e18), vm.getBlockTimestamp()
+            address(adapter), market, 1_000e18, 0, 0, twoBuyFills(10_000e18), vm.getBlockTimestamp()
         );
         assertLt(creditOf(address(adapter)), credit - 1_000e18, "both sells went through");
     }
@@ -1706,7 +1704,7 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
         vm.recordLogs();
         vm.prank(allocator);
         bundle.midnightAdapterBundlesV1SellWithAssetsTarget(
-            address(adapter), market, 4_000e18, 0, type(uint256).max, fills, vm.getBlockTimestamp()
+            address(adapter), market, 4_000e18, 0, 0, fills, vm.getBlockTimestamp()
         );
         TakeRecord[] memory takes = recordedTakes();
 
@@ -1779,7 +1777,7 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
         OfferFill[] memory buyFills = dataRatified(twoBuyFills(10_000e18));
         vm.prank(allocator);
         bundle.midnightAdapterBundlesV1SellWithAssetsTarget(
-            address(adapter), market, 1_000e18, 0, type(uint256).max, buyFills, vm.getBlockTimestamp()
+            address(adapter), market, 1_000e18, 0, 0, buyFills, vm.getBlockTimestamp()
         );
         sellWithUnits(1_000e18, dataRatified(twoBuyFills(10_000e18)));
     }
