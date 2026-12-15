@@ -32,6 +32,16 @@ Withdrawing credit (only) can be done through the sell functions with a nonzero 
 
 The taker is msg.sender and must authorize the bundle on Midnight and approve it to pull the tokens it needs.
 
+### [MidnightTakeRollingBundlesV1](src/midnight-rolling/MidnightTakeRollingBundlesV1.sol)
+
+- `midnightTakeRollingBundlesV1RollBorrowWithRepay` — repay debt on a source market at face value, move collateral to a destination market with the same loan token, and sell there exactly what the repayment costs.
+- `midnightTakeRollingBundlesV1RollBorrowWithBuy` — buy back debt across offers on a source market with a flash loan from Blue and, repay debt if `repayEnabled` and target is not reached, move collateral to a destination market with the same loan token, and sell there exactly what the purchases cost.
+- `midnightTakeRollingBundlesV1RollLendWithSell` — sell credit on a source market, filling it first by withdrawing credit and then across offers, and buy on a destination market with the same loan token with exactly the proceeds.
+- `midnightTakeRollingBundlesV1RollLendWithWithdraw` — withdraw credit from a source market at face value, and buy on a destination market with the same loan token with exactly the proceeds.
+
+No loan token is pulled from or sent to the user, and no flash loan is used except in `midnightTakeRollingBundlesV1RollBorrowWithBuy`.
+The roller is msg.sender and must authorize the bundle on Midnight.
+
 ### [BlueBundlesV1](src/blue/BlueBundlesV1.sol)
 
 - `blueBundlesV1SupplyCollateralAndBorrow` — supply collateral and borrow.
@@ -81,6 +91,6 @@ Audits can be found in the [audits](./audits/) folder.
 
 ## Licenses
 
-`MidnightBundlesV2`, `BlueBundlesV1`, `ZeroExLeverageBundlesV1`, `VaultBundlesV1`, and `VaultExitBundlesV1` are licensed under `BUSL-1.1` (see [LICENSE](./LICENSE)).
+`MidnightBundlesV2`, `MidnightTakeRollingBundlesV1`, `BlueBundlesV1`, `ZeroExLeverageBundlesV1`, `VaultBundlesV1`, and `VaultExitBundlesV1` are licensed under `BUSL-1.1` (see [LICENSE](./LICENSE)).
 
 All other files authored for this repository, including interfaces, libraries, tests, and formal verification, are under `MIT` (see [LICENSE-MIT](./LICENSE-MIT)).
