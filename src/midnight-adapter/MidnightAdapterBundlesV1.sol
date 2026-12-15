@@ -83,6 +83,8 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
     /// @dev The vault will receive at least minSellerAssets.
     /// @dev If the adapter has credit, as much credit as possible is withdrawn to the vault before the take loop.
     /// @dev targetUnits = type(uint256).max targets the adapter's credit before withdrawing and taking offers.
+    /// @dev A small remaining target can cause OutOfOffers() even with ample liquidity. If sellerAssets rounds down to zero
+    /// while soldNetCredit is positive, the adapter's maxNetSellRate check requires at least one asset unit and the bundle skips the offer.
     function midnightAdapterBundlesV1SellWithUnitsTarget(
         address adapter,
         Market memory market,
