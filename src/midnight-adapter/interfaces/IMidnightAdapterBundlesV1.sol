@@ -11,6 +11,9 @@ struct OfferFill {
 }
 
 interface IMidnightAdapterBundlesV1 {
+    /// EVENTS ///
+    event MarketOrder(address indexed adapter, address indexed allocator);
+
     /// ERRORS ///
     error BuyerAssetsTooHigh();
     error ContinuousFeeAboveMax();

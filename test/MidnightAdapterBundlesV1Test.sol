@@ -422,6 +422,11 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
 
     /// MILESTONE 1: BUY WITH ASSETS TARGET ACROSS TWO OFFERS ///
 
+    function expectMarketOrder() internal {
+        vm.expectEmit(address(bundle));
+        emit IMidnightAdapterBundlesV1.MarketOrder(address(adapter), allocator);
+    }
+
     function testBuyWithAssetsTargetTwoOffers() public {
         // 10k units per offer at ~0.98: 15k assets needs the whole first offer and part of the second.
         uint256 targetBuyerAssets = 15_000e18;
@@ -430,6 +435,7 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
         uint256 creditBefore = creditOf(address(adapter));
         uint256 vaultBalanceBefore = loanToken.balanceOf(address(vault));
 
+        expectMarketOrder();
         vm.recordLogs();
         buyWithAssets(allocator, targetBuyerAssets, 0, fills);
         TakeTotals memory totals = sumTakeEvents();
@@ -649,6 +655,7 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
         uint256 vaultBalanceBefore = loanToken.balanceOf(address(vault));
 
         uint256 snapshot = vm.snapshotState();
+        expectMarketOrder();
         vm.recordLogs();
         vm.prank(allocator);
         bundle.midnightAdapterBundlesV1BuyWithUnitsTarget(
@@ -1081,7 +1088,9 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
         repayFromBorrower(4_000e18);
         uint256 vaultBalanceBefore = loanToken.balanceOf(address(vault));
 
+        expectMarketOrder();
         sellWithUnits(3_000e18, new OfferFill[](0));
+        expectMarketOrder();
         vm.prank(allocator);
         bundle.midnightAdapterBundlesV1SellWithAssetsTarget(
             address(adapter), market, 1_000e18, type(uint256).max, new OfferFill[](0), vm.getBlockTimestamp()
