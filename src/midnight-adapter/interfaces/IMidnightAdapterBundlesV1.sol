@@ -46,6 +46,7 @@ interface IMidnightAdapterBundlesV1 {
         address adapter,
         Market memory market,
         uint256 targetUnits,
+        uint256 maxUnfilledUnits,
         uint256 maxBuyerAssets,
         OfferFill[] memory offerFills,
         bytes[] calldata takerCallbackData,
@@ -57,6 +58,7 @@ interface IMidnightAdapterBundlesV1 {
         address adapter,
         Market memory market,
         uint256 targetUnits,
+        uint256 maxUnfilledUnits,
         uint256 minSellerAssets,
         OfferFill[] memory offerFills,
         uint256 deadline
@@ -66,6 +68,7 @@ interface IMidnightAdapterBundlesV1 {
         address adapter,
         Market memory market,
         uint256 targetBuyerAssets,
+        uint256 maxUnfilledBuyerAssets,
         uint256 minUnits,
         OfferFill[] memory offerFills,
         bytes[] calldata takerCallbackData,
@@ -77,6 +80,7 @@ interface IMidnightAdapterBundlesV1 {
         address adapter,
         Market memory market,
         uint256 targetSellerAssets,
+        uint256 maxUnfilledSellerAssets,
         uint256 maxUnits,
         OfferFill[] memory offerFills,
         uint256 deadline

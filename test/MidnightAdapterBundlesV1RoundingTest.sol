@@ -178,6 +178,7 @@ contract MidnightAdapterBundlesV1RoundingTest is MidnightAdapterBundlesV1Setup {
             address(adapter),
             market,
             target,
+            0,
             maxBuyerAssets,
             fills,
             idleFunding(fills.length),
@@ -189,14 +190,14 @@ contract MidnightAdapterBundlesV1RoundingTest is MidnightAdapterBundlesV1Setup {
     function callSellAssets(uint256 target, uint256 maxUnits, OfferFill[] memory fills) internal {
         vm.prank(allocator);
         bundle.midnightAdapterBundlesV1SellWithAssetsTarget(
-            address(adapter), market, target, maxUnits, fills, vm.getBlockTimestamp()
+            address(adapter), market, target, 0, maxUnits, fills, vm.getBlockTimestamp()
         );
     }
 
     function callSellUnits(uint256 target, uint256 minSellerAssets, OfferFill[] memory fills) internal {
         vm.prank(allocator);
         bundle.midnightAdapterBundlesV1SellWithUnitsTarget(
-            address(adapter), market, target, minSellerAssets, fills, vm.getBlockTimestamp()
+            address(adapter), market, target, 0, minSellerAssets, fills, vm.getBlockTimestamp()
         );
     }
 

@@ -56,6 +56,11 @@ The bundle must be an allocator of the vault.
 The caller must be an allocator of the vault.
 Nothing is authorized on Midnight and no token approval is needed: the vault pays and receives through the adapter.
 
+Orders attempt the full target. Set the maximum unfilled amount to zero for fill-or-kill.
+A positive tolerance accepts any shortfall within that limit, including small final takes rejected by the adapter's rate checks. A nonzero target requires a positive fill.
+For partial fills, `minSellerAssets` and `minUnits` remain absolute floors. The bundle scales `maxBuyerAssets` and `maxUnits` by the filled fraction of the target, rounding down.
+Withdrawals count towards the fill. For sell-all orders, the target is the adapter's credit before withdrawals.
+
 Withdrawing credit (only) can be done through the sell functions with a nonzero target and an empty `offerFills` array.
 The bundle withdraws through `VaultV2.deallocate`.
 

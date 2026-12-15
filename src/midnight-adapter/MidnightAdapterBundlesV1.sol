@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Morpho Association
 pragma solidity 0.8.34;
 
+import {Math} from "../../lib/metamorpho/lib/openzeppelin-contracts/contracts/utils/math/Math.sol";
 import {IMidnight, Market, Offer} from "../../lib/vault-v2/lib/midnight/src/interfaces/IMidnight.sol";
 import {IBuyerAssetsBound} from "../../lib/vault-v2/lib/midnight/src/interfaces/ICallbacks.sol";
 import {
@@ -63,6 +64,8 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
 
     /// TAKE-SIDE EXTERNAL FUNCTIONS ///
 
+    // Each order attempts the full target. Set the maximum shortfall to zero for fill-or-kill.
+    // Any shortfall counts, including offers that disappeared or small takes rejected by adapter rate checks.
     // Only touched offers are checked to point to the given market.
     // The buy/sell functions below skip the offer if the take reverted. This avoids reverting the whole call when other offers passed as argument still have liquidity.
     // The vault is always the tokens payer (for buy) and the tokens receiver (for sell and withdraw), through the adapter.
@@ -72,12 +75,13 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
     // On buys, takerCallbackData[i] selects the funding source for offerFills[i].
     // Use abi.encode(address(0), "", address(0)) for the vault's idle assets.
 
-    /// @dev The vault will pay at most maxBuyerAssets.
-    /// @dev The adapter will buy exactly targetUnits.
+    /// @dev The vault will pay at most maxBuyerAssets, scaled down pro rata for a partial fill (rounded down).
+    /// @dev The adapter may leave up to maxUnfilledUnits of targetUnits unfilled.
     function midnightAdapterBundlesV1BuyWithUnitsTarget(
         address adapter,
         Market memory market,
         uint256 targetUnits,
+        uint256 maxUnfilledUnits,
         uint256 maxBuyerAssets,
         OfferFill[] memory offerFills,
         bytes[] calldata takerCallbackData,
@@ -113,18 +117,20 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
             } catch {}
         }
 
-        require(filledUnits == targetUnits, OutOfOffers());
+        checkFill(targetUnits, filledUnits, maxUnfilledUnits);
+        if (filledUnits < targetUnits) maxBuyerAssets = Math.mulDiv(maxBuyerAssets, filledUnits, targetUnits);
         require(filledBuyerAssets <= maxBuyerAssets, BuyerAssetsTooHigh());
     }
 
     /// @dev The vault will receive at least minSellerAssets.
     /// @dev If the adapter has credit, as much credit as possible is withdrawn to the vault before the take loop.
     /// @dev targetUnits = type(uint256).max targets the adapter's credit before withdrawing and taking offers.
-    /// @dev Small remainders can cause OutOfOffers() because the adapter's maxNetSellRate check rejects sales of positive net credit when sellerAssets rounds down to zero.
+    /// @dev Up to maxUnfilledUnits may remain after withdrawals and sales, including when selling all credit.
     function midnightAdapterBundlesV1SellWithUnitsTarget(
         address adapter,
         Market memory market,
         uint256 targetUnits,
+        uint256 maxUnfilledUnits,
         uint256 minSellerAssets,
         OfferFill[] memory offerFills,
         uint256 deadline
@@ -161,16 +167,17 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
             } catch {}
         }
 
-        require(filledUnits == targetUnits, OutOfOffers());
+        checkFill(targetUnits, filledUnits, maxUnfilledUnits);
         require(filledSellerAssets >= minSellerAssets, SellerAssetsTooLow());
     }
 
-    /// @dev Total loan assets paid by the vault is targetBuyerAssets.
+    /// @dev The vault may pay up to maxUnfilledBuyerAssets less than targetBuyerAssets.
     /// @dev The adapter will buy at least minUnits.
     function midnightAdapterBundlesV1BuyWithAssetsTarget(
         address adapter,
         Market memory market,
         uint256 targetBuyerAssets,
+        uint256 maxUnfilledBuyerAssets,
         uint256 minUnits,
         OfferFill[] memory offerFills,
         bytes[] calldata takerCallbackData,
@@ -184,19 +191,15 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
         // touchMarket to have the correct settlement fees.
         bytes32 id = IMidnight(MIDNIGHT).touchMarket(market);
 
-        uint256 targetFilledBuyerAssets = targetBuyerAssets;
-
         uint256 filledUnits;
         uint256 filledBuyerAssets;
-        for (uint256 i; i < offerFills.length && filledBuyerAssets < targetFilledBuyerAssets; i++) {
+        for (uint256 i; i < offerFills.length && filledBuyerAssets < targetBuyerAssets; i++) {
             OfferFill memory fill = offerFills[i];
             require(!fill.offer.buy, InconsistentSide());
             require(IdLib.toId(fill.offer.market) == id, InconsistentMarket());
             require(IMidnight(MIDNIGHT).continuousFee(id) <= maxContinuousFee, ContinuousFeeAboveMax());
             uint256 unitsToTake = min(
-                TakeAmountsLib.buyerAssetsToUnits(
-                    MIDNIGHT, id, fill.offer, targetFilledBuyerAssets - filledBuyerAssets
-                ),
+                TakeAmountsLib.buyerAssetsToUnits(MIDNIGHT, id, fill.offer, targetBuyerAssets - filledBuyerAssets),
                 fill.units,
                 ConsumableUnitsLib.consumableUnits(MIDNIGHT, id, fill.offer),
                 fill.offer.reduceOnly ? credit(market, id, fill.offer.maker) : type(uint256).max
@@ -210,17 +213,18 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
             } catch {}
         }
 
-        require(filledBuyerAssets == targetFilledBuyerAssets, OutOfOffers());
+        checkFill(targetBuyerAssets, filledBuyerAssets, maxUnfilledBuyerAssets);
         require(filledUnits >= minUnits, UnitsTooLow());
     }
 
-    /// @dev Total loan assets received by the vault is targetSellerAssets.
+    /// @dev The vault may receive up to maxUnfilledSellerAssets less than targetSellerAssets.
     /// @dev If the adapter has credit, as much credit as possible is withdrawn to the vault before the take loop.
-    /// @dev The adapter will lose at most maxUnits.
+    /// @dev The adapter will lose at most maxUnits, scaled down pro rata for a partial fill (rounded down).
     function midnightAdapterBundlesV1SellWithAssetsTarget(
         address adapter,
         Market memory market,
         uint256 targetSellerAssets,
+        uint256 maxUnfilledSellerAssets,
         uint256 maxUnits,
         OfferFill[] memory offerFills,
         uint256 deadline
@@ -231,21 +235,17 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
         // touchMarket to have the correct settlement fees.
         bytes32 id = IMidnight(MIDNIGHT).touchMarket(market);
 
-        uint256 targetFilledSellerAssets = targetSellerAssets;
-
         uint256 withdrawUnits =
-            min(targetFilledSellerAssets, credit(market, id, adapter), IMidnight(MIDNIGHT).withdrawable(id));
+            min(targetSellerAssets, credit(market, id, adapter), IMidnight(MIDNIGHT).withdrawable(id));
         if (withdrawUnits > 0) IVaultV2(vault).deallocate(adapter, abi.encode(market), withdrawUnits);
         uint256 filledUnits = withdrawUnits;
         uint256 filledSellerAssets = withdrawUnits;
-        for (uint256 i; i < offerFills.length && filledSellerAssets < targetFilledSellerAssets; i++) {
+        for (uint256 i; i < offerFills.length && filledSellerAssets < targetSellerAssets; i++) {
             OfferFill memory fill = offerFills[i];
             require(fill.offer.buy, InconsistentSide());
             require(IdLib.toId(fill.offer.market) == id, InconsistentMarket());
             uint256 unitsToTake = min(
-                TakeAmountsLib.sellerAssetsToUnits(
-                    MIDNIGHT, id, fill.offer, targetFilledSellerAssets - filledSellerAssets
-                ),
+                TakeAmountsLib.sellerAssetsToUnits(MIDNIGHT, id, fill.offer, targetSellerAssets - filledSellerAssets),
                 fill.units,
                 ConsumableUnitsLib.consumableUnits(MIDNIGHT, id, fill.offer),
                 fill.offer.reduceOnly ? debt(id, fill.offer.maker) : type(uint256).max,
@@ -259,11 +259,19 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
             } catch {}
         }
 
-        require(filledSellerAssets == targetFilledSellerAssets, OutOfOffers());
+        checkFill(targetSellerAssets, filledSellerAssets, maxUnfilledSellerAssets);
+        if (filledSellerAssets < targetSellerAssets) {
+            maxUnits = Math.mulDiv(maxUnits, filledSellerAssets, targetSellerAssets);
+        }
         require(filledUnits <= maxUnits, UnitsTooHigh());
     }
 
     /// INTERNAL FUNCTIONS ///
+
+    function checkFill(uint256 target, uint256 filled, uint256 maxUnfilled) internal pure {
+        if (filled == target) return;
+        require(filled > 0 && filled < target && target - filled <= maxUnfilled, OutOfOffers());
+    }
 
     function checkAdapter(address adapter) internal view returns (address vault) {
         vault = IMidnightAdapter(adapter).parentVault();
