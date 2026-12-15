@@ -47,9 +47,11 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
     ) external {
         require(block.timestamp <= deadline, DeadlinePassed());
         require(IVaultV2(IMidnightAdapter(adapter).parentVault()).isAllocator(msg.sender), Unauthorized());
-        bytes32 res =
-            IMidnightAdapterPriceRatifierV1(subRatifier).setIsRootRatified(adapter, newRoot, true, address(this));
-        require(res == SET_IS_ROOT_RATIFIED_SUCCESS, InvalidRatifierResponse());
+        require(
+            IMidnightAdapterPriceRatifierV1(subRatifier).setIsRootRatified(adapter, newRoot, true, address(this))
+                == SET_IS_ROOT_RATIFIED_SUCCESS,
+            InvalidRatifierResponse()
+        );
 
         (bool success, bytes memory returndata) = LOG.call(payload);
         if (!success) {
