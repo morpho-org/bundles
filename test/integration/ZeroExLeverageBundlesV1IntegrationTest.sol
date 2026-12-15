@@ -174,6 +174,22 @@ contract ZeroExLeverageBundlesV1IntegrationTest is TokenTest {
         });
     }
 
+    /// @dev Sell all 20 collateral, repay the debt of 10 and receive the surplus in loan tokens.
+    function testCloseWithLoanTokenSurplus() public {
+        testLever();
+        settler.setExactOutput(false);
+        bytes memory swapData = _swapData(address(collateralToken), address(loanToken), 20e18, 10e18);
+        deal(address(loanToken), address(settler), 20e18);
+        vm.prank(user);
+        bundles.zeroExLeverageBundlesV1Close({
+            marketParams: marketParams,
+            maxSpent: 20e18,
+            minReceived: 10e18,
+            swapData: swapData,
+            deadline: block.timestamp
+        });
+    }
+
     /// @dev Calldata of a swap of at most maxSpent of tokenIn for minReceived of tokenOut, in the format of the 0x API.
     function _swapData(address tokenIn, address tokenOut, uint256 maxSpent, uint256 minReceived)
         internal

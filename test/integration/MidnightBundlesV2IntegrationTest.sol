@@ -35,6 +35,7 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
     ITestToken internal loanToken;
     ITestToken internal collateralToken;
     Market internal market;
+    MarketParams internal noBlueMarket;
 
     function setUp() public {
         vm.startPrank(owner);
@@ -74,7 +75,7 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
         safeApprove(loanToken, address(midnight), LEND_ASSETS);
         midnight.setIsAuthorized(address(bundles), true, lender);
         bundles.midnightBundlesV2CancelAndMake({
-            blueMarket: MarketParams(address(0), address(0), address(0), address(0), 0),
+            blueMarket: noBlueMarket,
             assetsToPark: 0,
             callbackSalt: bytes32(0),
             market: market,
@@ -160,7 +161,7 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
         safeApprove(collateralToken, address(bundles), 2 * UNITS);
         midnight.setIsAuthorized(address(bundles), true, borrower);
         bundles.midnightBundlesV2CancelAndMake({
-            blueMarket: MarketParams(address(0), address(0), address(0), address(0), 0),
+            blueMarket: noBlueMarket,
             assetsToPark: 0,
             callbackSalt: bytes32(0),
             market: market,
@@ -200,7 +201,7 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
         CollateralTransfer[] memory collateralSupplies = new CollateralTransfer[](1);
         collateralSupplies[0] = CollateralTransfer({collateralIndex: 0, assets: 2 * UNITS});
         bundles.midnightBundlesV2CancelAndMake{value: 2 * UNITS}({
-            blueMarket: MarketParams(address(0), address(0), address(0), address(0), 0),
+            blueMarket: noBlueMarket,
             assetsToPark: 0,
             callbackSalt: bytes32(0),
             market: nativeMarket,
@@ -230,7 +231,7 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
         offer.group = keccak256("lend again");
         vm.prank(lender);
         bundles.midnightBundlesV2CancelAndMake({
-            blueMarket: MarketParams(address(0), address(0), address(0), address(0), 0),
+            blueMarket: noBlueMarket,
             assetsToPark: 0,
             callbackSalt: bytes32(0),
             market: market,
@@ -252,7 +253,7 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
 
     /// @dev The borrower supplies collateral and takes the lender's offer.
     function testSupplyCollateralAndSellWithUnitsTarget() public {
-        testMakeLend();
+        testMakeLend(); // The lender has already approved Midnight to spend the loan token.
         CollateralTransfer[] memory collateralSupplies = new CollateralTransfer[](1);
         collateralSupplies[0] = CollateralTransfer({collateralIndex: 0, assets: 2 * UNITS});
         OfferFill[] memory offerFills = _fills(_lendOffer());
@@ -278,7 +279,7 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
 
     /// @dev Same as testSupplyCollateralAndSellWithUnitsTarget, but the borrower chooses the assets it receives.
     function testSupplyCollateralAndSellWithAssetsTarget() public {
-        testMakeLend();
+        testMakeLend(); // The lender has already approved Midnight to spend the loan token.
         CollateralTransfer[] memory collateralSupplies = new CollateralTransfer[](1);
         collateralSupplies[0] = CollateralTransfer({collateralIndex: 0, assets: 2 * UNITS});
         OfferFill[] memory offerFills = _fills(_lendOffer());
@@ -369,6 +370,69 @@ contract MidnightBundlesV2IntegrationTest is TokenTest {
             reduceOnly: false,
             repayEnabled: true,
             offerFills: new OfferFill[](0),
+            collateralWithdrawals: collateralWithdrawals,
+            collateralReceiver: borrower,
+            referralFeePct: 0,
+            referralFeeRecipient: address(0),
+            maxContinuousFee: type(uint256).max,
+            deadline: block.timestamp,
+            wrappedNative: address(0)
+        });
+        vm.stopPrank();
+    }
+
+    /// @dev The lender sells all its credit to another lender before maturity.
+    function testSellCredit() public {
+        testSupplyCollateralAndSellWithUnitsTarget();
+        Offer memory offer = _lendOffer();
+        offer.maker = makeAddr("newLender");
+        deal(address(loanToken), offer.maker, LEND_ASSETS);
+        vm.startPrank(offer.maker);
+        safeApprove(loanToken, address(midnight), LEND_ASSETS);
+        midnight.setIsAuthorized(priceRatifier, true, offer.maker);
+        PriceRatifierV1(priceRatifier)
+            .setIsRootRatified(offer.maker, HashLib.hashPriceRatifierV1Offer(offer, address(0)), true);
+        vm.stopPrank();
+
+        vm.prank(lender);
+        bundles.midnightBundlesV2SupplyCollateralAndSellWithUnitsTarget({
+            market: market,
+            targetUnits: type(uint256).max,
+            minSellerAssets: 0,
+            reduceOnly: true,
+            receiver: lender,
+            collateralSupplies: new CollateralTransfer[](0),
+            offerFills: _fills(offer),
+            referralFeePct: 0,
+            referralFeeRecipient: address(0),
+            deadline: block.timestamp,
+            wrappedNative: address(0)
+        });
+    }
+
+    /// @dev The borrower buys back its debt from the lender and withdraws all collateral.
+    function testBuyBackDebtAndWithdrawCollateral() public {
+        testSupplyCollateralAndSellWithUnitsTarget();
+        Offer memory offer = _borrowOffer();
+        offer.maker = lender;
+        offer.receiverIfMakerIsSeller = lender;
+        offer.reduceOnly = true;
+        vm.prank(lender);
+        PriceRatifierV1(priceRatifier)
+            .setIsRootRatified(lender, HashLib.hashPriceRatifierV1Offer(offer, address(0)), true);
+
+        CollateralTransfer[] memory collateralWithdrawals = new CollateralTransfer[](1);
+        collateralWithdrawals[0] = CollateralTransfer({collateralIndex: 0, assets: type(uint256).max});
+        deal(address(loanToken), borrower, UNITS);
+        vm.startPrank(borrower);
+        safeApprove(loanToken, address(bundles), UNITS);
+        bundles.midnightBundlesV2BuyWithUnitsTargetAndWithdrawCollateral({
+            market: market,
+            targetUnits: type(uint256).max,
+            maxBuyerAssets: UNITS,
+            reduceOnly: true,
+            repayEnabled: false,
+            offerFills: _fills(offer),
             collateralWithdrawals: collateralWithdrawals,
             collateralReceiver: borrower,
             referralFeePct: 0,

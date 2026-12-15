@@ -160,6 +160,33 @@ contract VaultExitBundlesV1IntegrationTest is TokenTest {
         vm.prank(allocator);
         vaultV2.allocate(adapter, abi.encode(marketParams), VAULT_ASSETS - idleAssets);
 
+        _forceWithdrawVaultV2();
+    }
+
+    /// @dev Exhaust the liquidity market before force deallocating from the other market.
+    function testForceWithdrawVaultV2WithLiquidityAdapter() public {
+        MarketParams memory liquidityMarket = marketParams;
+        OracleMock oracle = new OracleMock();
+        oracle.setPrice(ORACLE_PRICE_SCALE);
+        liquidityMarket.oracle = address(oracle);
+        morpho.createMarket(liquidityMarket);
+        _increaseCaps(abi.encode("this/marketParams", adapter, liquidityMarket));
+
+        deal(address(loanToken), user, VAULT_ASSETS);
+        vm.startPrank(user);
+        safeApprove(loanToken, address(vaultV2), VAULT_ASSETS);
+        vaultV2.deposit(VAULT_ASSETS, user);
+        vm.stopPrank();
+        vm.startPrank(allocator);
+        vaultV2.allocate(adapter, abi.encode(liquidityMarket), 100e18);
+        vaultV2.allocate(adapter, abi.encode(marketParams), VAULT_ASSETS - 100e18);
+        vaultV2.setLiquidityAdapterAndData(adapter, abi.encode(liquidityMarket));
+        vm.stopPrank();
+
+        _forceWithdrawVaultV2();
+    }
+
+    function _forceWithdrawVaultV2() internal {
         Permit memory noSharesPermit;
         vm.startPrank(user);
         vaultV2.approve(address(bundles), vaultV2.balanceOf(user));
