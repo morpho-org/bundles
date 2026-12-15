@@ -18,7 +18,9 @@ interface IMidnightAdapterBundlesV1 {
     error BuyerAssetsTooHigh();
     error ContinuousFeeAboveMax();
     error DeadlinePassed();
+    error InconsistentLength();
     error InconsistentMarket();
+    error InconsistentMidnight();
     error InconsistentSide();
     error OutOfOffers();
     error SellerAssetsTooLow();
@@ -36,7 +38,7 @@ interface IMidnightAdapterBundlesV1 {
         uint256 targetUnits,
         uint256 maxBuyerAssets,
         OfferFill[] memory offerFills,
-        bytes memory takerCallbackData,
+        bytes[] calldata takerCallbackData,
         uint256 maxContinuousFee,
         uint256 deadline
     ) external;
@@ -56,7 +58,7 @@ interface IMidnightAdapterBundlesV1 {
         uint256 targetBuyerAssets,
         uint256 minUnits,
         OfferFill[] memory offerFills,
-        bytes memory takerCallbackData,
+        bytes[] calldata takerCallbackData,
         uint256 maxContinuousFee,
         uint256 deadline
     ) external;

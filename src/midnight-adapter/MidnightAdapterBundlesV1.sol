@@ -32,7 +32,8 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
     // Offers are taken in the order they are passed. One sensible strategy is to sort them by price (increasing to buy, decreasing to sell).
     // offerFills[i].units should prevent taking more than what is takeable w.r.t. the callback / the balances / the health.
     // For the buy functions below, the current market continuous fee must be at most maxContinuousFee when taking offers.
-    // For the buy functions below, takerCallbackData is forwarded to the adapter and selects the funding source: abi.encode(address(0), "", address(0)) for the vault's idle assets.
+    // On buys, takerCallbackData[i] selects the funding source for offerFills[i].
+    // Use abi.encode(address(0), "", address(0)) for the vault's idle assets.
 
     /// @dev The vault will pay at most maxBuyerAssets.
     /// @dev The adapter will buy exactly targetUnits.
@@ -42,12 +43,13 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
         uint256 targetUnits,
         uint256 maxBuyerAssets,
         OfferFill[] memory offerFills,
-        bytes memory takerCallbackData,
+        bytes[] calldata takerCallbackData,
         uint256 maxContinuousFee,
         uint256 deadline
     ) external {
         require(block.timestamp <= deadline, DeadlinePassed());
-        require(IVaultV2(IMidnightAdapter(adapter).parentVault()).isAllocator(msg.sender), Unauthorized());
+        require(takerCallbackData.length == offerFills.length, InconsistentLength());
+        checkAdapter(adapter);
         emit MarketOrder(adapter, msg.sender);
         // touchMarket to have the correct settlement fees.
         bytes32 id = IMidnight(MIDNIGHT).touchMarket(market);
@@ -65,7 +67,8 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
                 ConsumableUnitsLib.consumableUnits(MIDNIGHT, id, fill.offer),
                 fill.offer.reduceOnly ? credit(market, id, fill.offer.maker) : type(uint256).max
             );
-            try IMidnightAdapter(adapter).take(fill.offer, fill.ratifierData, unitsToTake, takerCallbackData) returns (
+            try IMidnightAdapter(adapter)
+                .take(fill.offer, fill.ratifierData, unitsToTake, takerCallbackData[i]) returns (
                 uint256 resBuyerAssets, uint256
             ) {
                 filledUnits += unitsToTake;
@@ -89,8 +92,7 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
         uint256 deadline
     ) external {
         require(block.timestamp <= deadline, DeadlinePassed());
-        address vault = IMidnightAdapter(adapter).parentVault();
-        require(IVaultV2(vault).isAllocator(msg.sender), Unauthorized());
+        address vault = checkAdapter(adapter);
         emit MarketOrder(adapter, msg.sender);
         // touchMarket to have the correct settlement fees.
         bytes32 id = IMidnight(MIDNIGHT).touchMarket(market);
@@ -133,12 +135,13 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
         uint256 targetBuyerAssets,
         uint256 minUnits,
         OfferFill[] memory offerFills,
-        bytes memory takerCallbackData,
+        bytes[] calldata takerCallbackData,
         uint256 maxContinuousFee,
         uint256 deadline
     ) external {
         require(block.timestamp <= deadline, DeadlinePassed());
-        require(IVaultV2(IMidnightAdapter(adapter).parentVault()).isAllocator(msg.sender), Unauthorized());
+        require(takerCallbackData.length == offerFills.length, InconsistentLength());
+        checkAdapter(adapter);
         emit MarketOrder(adapter, msg.sender);
         // touchMarket to have the correct settlement fees.
         bytes32 id = IMidnight(MIDNIGHT).touchMarket(market);
@@ -160,7 +163,8 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
                 ConsumableUnitsLib.consumableUnits(MIDNIGHT, id, fill.offer),
                 fill.offer.reduceOnly ? credit(market, id, fill.offer.maker) : type(uint256).max
             );
-            try IMidnightAdapter(adapter).take(fill.offer, fill.ratifierData, unitsToTake, takerCallbackData) returns (
+            try IMidnightAdapter(adapter)
+                .take(fill.offer, fill.ratifierData, unitsToTake, takerCallbackData[i]) returns (
                 uint256 resBuyerAssets, uint256
             ) {
                 filledUnits += unitsToTake;
@@ -184,8 +188,7 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
         uint256 deadline
     ) external {
         require(block.timestamp <= deadline, DeadlinePassed());
-        address vault = IMidnightAdapter(adapter).parentVault();
-        require(IVaultV2(vault).isAllocator(msg.sender), Unauthorized());
+        address vault = checkAdapter(adapter);
         emit MarketOrder(adapter, msg.sender);
         // touchMarket to have the correct settlement fees.
         bytes32 id = IMidnight(MIDNIGHT).touchMarket(market);
@@ -223,6 +226,12 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
     }
 
     /// INTERNAL FUNCTIONS ///
+
+    function checkAdapter(address adapter) internal view returns (address vault) {
+        vault = IMidnightAdapter(adapter).parentVault();
+        require(IVaultV2(vault).isAllocator(msg.sender), Unauthorized());
+        require(IMidnightAdapter(adapter).midnight() == MIDNIGHT, InconsistentMidnight());
+    }
 
     /// @dev Returns user's credit on market, after fee accrual and slashing.
     function credit(Market memory market, bytes32 id, address user) internal view returns (uint256) {
