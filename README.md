@@ -52,8 +52,9 @@ Offers whose take reverts are skipped.
 - `midnightAdapterBundlesV1SellWithUnitsTarget` — sell a target number of units (or all of the adapter's credit in the market), filling it first by withdrawing credit and then across offers.
 - `midnightAdapterBundlesV1SellWithAssetsTarget` — sell credit for a target loan-asset amount, filling it first by withdrawing credit and then across offers.
 
-The bundle must be an allocator of the vault.
-The caller must be an allocator of the vault.
+Before granting the bundle allocator rights, curators must ensure that every adapter using the vault's allocator list for `take()` always returns that vault from `parentVault()`.
+Otherwise, the bundle could authorize a caller using another vault's allocator list.
+Both the caller and the bundle must be allocators of the vault.
 Nothing is authorized on Midnight and no token approval is needed: the vault pays and receives through the adapter.
 
 Withdrawing credit (only) can be done through the sell functions with a nonzero target and an empty `offerFills` array.

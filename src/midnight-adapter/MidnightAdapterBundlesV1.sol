@@ -21,8 +21,9 @@ import {IMidnightAdapterBundlesV1, OfferFill} from "./interfaces/IMidnightAdapte
 /// @dev This contract enables Midnight offer creation and batch-takes for a Vault V2 through its MidnightAdapter, including the withdrawal of repaid credit at face value.
 /// @dev Inherits the token safety requirements of Midnight.
 /// @dev msg.sender must be an allocator of the adapter's parent vault.
-/// @dev This contract must be an allocator of the vault beforehand.
-/// @dev The adapter must be a MidnightAdapter whose take returns the buyer and seller assets, and whose parentVault() is the vault it checks isAllocator against.
+/// @dev Curators must only grant this bundle allocator rights if every adapter that relies on the vault's allocator list for take() always returns that vault from parentVault().
+/// @dev Otherwise, the bundle could authorize a caller using another vault's allocator list.
+/// @dev The adapter must be a MidnightAdapter whose take returns the buyer and seller assets.
 contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
     address public immutable MIDNIGHT;
     address public immutable LOG;
