@@ -101,6 +101,7 @@ contract MidnightTakeRollingBundlesV1 is IMidnightTakeRollingBundlesV1, IRepayCa
     /// @dev Only msg.sender's debt can be bought back: msg.sender's credit on sourceMarket never increases.
     /// @dev If repayEnabled and msg.sender has debt, the remaining amount not covered by the take loop is repaid.
     /// @dev The purchases and the repayment are paid with a flash loan of targetUnits from Blue, repaid with what is sold on destMarket: Blue must hold that amount of the loan token, and targetUnits must not be zero.
+    /// @dev The total paid on sourceMarket, settlement fees included, can thus not exceed targetUnits.
     /// @dev maxUnits upper-bounds the units sold on destMarket, after the settlement fees and the referral fee.
     /// @dev The referral fee is filledBuyerAssets * referralFeePct / (WAD - referralFeePct).
     /// @dev Source makers are paid before the destination offers are taken, so they can fund destination buy offers with the proceeds.
