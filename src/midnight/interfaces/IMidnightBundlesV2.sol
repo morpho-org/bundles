@@ -2,18 +2,7 @@
 // Copyright (c) 2026 Morpho Association
 pragma solidity >=0.8.0;
 
-import {Offer, Market} from "../../../lib/midnight/src/interfaces/IMidnight.sol";
-import {MarketParams} from "../../../lib/morpho-blue/src/interfaces/IMorpho.sol";
-
-struct GroupCancellation {
-    bytes32 group;
-    uint128 maxConsumed;
-}
-
-struct CollateralTransfer {
-    uint256 collateralIndex;
-    uint256 assets;
-}
+import {Market, Offer} from "../../../lib/vault-v2/lib/midnight/src/interfaces/IMidnight.sol";
 
 struct OfferFill {
     Offer offer;
@@ -21,107 +10,77 @@ struct OfferFill {
     uint256 units;
 }
 
-interface IMidnightBundlesV2 {
+interface IMidnightAdapterBundlesV1 {
+    /// EVENTS ///
+    event MarketOrder(address indexed adapter, address indexed allocator);
+
     /// ERRORS ///
-    error ConsumedAboveMax();
+    error BuyerPriceTooHigh();
     error ContinuousFeeAboveMax();
     error DeadlinePassed();
-    error InconsistentBlue();
+    error InconsistentLength();
     error InconsistentMarket();
     error InconsistentMidnight();
     error InconsistentSide();
     error InvalidRatifierResponse();
-    error NotReduceOnly();
     error OutOfOffers();
-    error PctExceeded();
-    error SellerAssetsTooLow();
-    error UnitsTooHigh();
-    error UnitsTooLow();
+    error Unauthorized();
+    error SellerPriceTooLow();
 
     /// STORAGE GETTERS ///
     function MIDNIGHT() external view returns (address);
-    function BLUE() external view returns (address);
-    function BLUE_BUY_CALLBACK_FACTORY() external view returns (address);
     function LOG() external view returns (address);
 
     /// FUNCTIONS ///
-    function midnightBundlesV2CancelAndMake(
-        MarketParams memory blueMarket,
-        uint256 assetsToPark,
-        bytes32 callbackSalt,
-        Market memory market,
-        CollateralTransfer[] memory collateralSupplies,
-        address ratifier,
+    function midnightAdapterBundlesV1Make(
+        address adapter,
+        address subRatifier,
         bytes32 newRoot,
-        uint256 signatureHeight,
-        uint128 signatureNonce,
-        uint256 signatureDeadline,
-        uint8 v,
-        bytes32 r,
-        bytes32 s,
-        GroupCancellation[] memory groupsToCancel,
         bytes memory payload,
-        uint256 deadline,
-        address wrappedNative
-    ) external payable;
+        uint256 deadline
+    ) external;
 
-    function midnightBundlesV2BuyWithUnitsTargetAndWithdrawCollateral(
+    function midnightAdapterBundlesV1BuyWithUnitsTarget(
+        address adapter,
         Market memory market,
         uint256 targetUnits,
-        uint256 maxBuyerAssets,
-        bool reduceOnly,
-        bool repayEnabled,
+        uint256 maxUnfilledUnits,
+        uint256 maxBuyerPrice,
         OfferFill[] memory offerFills,
-        CollateralTransfer[] memory collateralWithdrawals,
-        address collateralReceiver,
-        uint256 referralFeePct,
-        address referralFeeRecipient,
+        bytes[] calldata takerCallbackData,
         uint256 maxContinuousFee,
-        uint256 deadline,
-        address wrappedNative
-    ) external payable;
+        uint256 deadline
+    ) external;
 
-    function midnightBundlesV2SupplyCollateralAndSellWithUnitsTarget(
+    function midnightAdapterBundlesV1SellWithUnitsTarget(
+        address adapter,
         Market memory market,
         uint256 targetUnits,
-        uint256 minSellerAssets,
-        bool reduceOnly,
-        address receiver,
-        CollateralTransfer[] memory collateralSupplies,
+        uint256 maxUnfilledUnits,
+        uint256 minSellerPrice,
         OfferFill[] memory offerFills,
-        uint256 referralFeePct,
-        address referralFeeRecipient,
-        uint256 deadline,
-        address wrappedNative
-    ) external payable;
+        uint256 deadline
+    ) external;
 
-    function midnightBundlesV2BuyWithAssetsTargetAndWithdrawCollateral(
+    function midnightAdapterBundlesV1BuyWithAssetsTarget(
+        address adapter,
         Market memory market,
         uint256 targetBuyerAssets,
-        uint256 minUnits,
-        bool reduceOnly,
-        bool repayEnabled,
+        uint256 maxUnfilledBuyerAssets,
+        uint256 maxBuyerPrice,
         OfferFill[] memory offerFills,
-        CollateralTransfer[] memory collateralWithdrawals,
-        address collateralReceiver,
-        uint256 referralFeePct,
-        address referralFeeRecipient,
+        bytes[] calldata takerCallbackData,
         uint256 maxContinuousFee,
-        uint256 deadline,
-        address wrappedNative
-    ) external payable;
+        uint256 deadline
+    ) external;
 
-    function midnightBundlesV2SupplyCollateralAndSellWithAssetsTarget(
+    function midnightAdapterBundlesV1SellWithAssetsTarget(
+        address adapter,
         Market memory market,
         uint256 targetSellerAssets,
-        uint256 maxUnits,
-        bool reduceOnly,
-        address receiver,
-        CollateralTransfer[] memory collateralSupplies,
+        uint256 maxUnfilledSellerAssets,
+        uint256 minSellerPrice,
         OfferFill[] memory offerFills,
-        uint256 referralFeePct,
-        address referralFeeRecipient,
-        uint256 deadline,
-        address wrappedNative
-    ) external payable;
+        uint256 deadline
+    ) external;
 }
