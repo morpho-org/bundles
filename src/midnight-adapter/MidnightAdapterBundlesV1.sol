@@ -117,11 +117,7 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
             } catch {}
         }
 
-        require(
-            filledUnits == targetUnits
-                || (filledUnits > 0 && filledUnits < targetUnits && targetUnits - filledUnits <= maxUnfilledUnits),
-            OutOfOffers()
-        );
+        require(targetUnits - filledUnits <= maxUnfilledUnits, OutOfOffers());
         require(
             filledUnits == 0 || UtilsLib.mulDivUp(filledBuyerAssets, WAD, filledUnits) <= maxBuyerPrice,
             BuyerPriceTooHigh()
@@ -173,11 +169,7 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
             } catch {}
         }
 
-        require(
-            filledUnits == targetUnits
-                || (filledUnits > 0 && filledUnits < targetUnits && targetUnits - filledUnits <= maxUnfilledUnits),
-            OutOfOffers()
-        );
+        require(targetUnits - filledUnits <= maxUnfilledUnits, OutOfOffers());
         require(filledSellerAssets >= minSellerAssets, SellerAssetsTooLow());
     }
 
@@ -223,13 +215,7 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
             } catch {}
         }
 
-        require(
-            filledBuyerAssets == targetBuyerAssets
-                || (filledBuyerAssets > 0
-                    && filledBuyerAssets < targetBuyerAssets
-                    && targetBuyerAssets - filledBuyerAssets <= maxUnfilledBuyerAssets),
-            OutOfOffers()
-        );
+        require(targetBuyerAssets - filledBuyerAssets <= maxUnfilledBuyerAssets, OutOfOffers());
         require(filledUnits >= minUnits, UnitsTooLow());
     }
 
@@ -275,13 +261,7 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
             } catch {}
         }
 
-        require(
-            filledSellerAssets == targetSellerAssets
-                || (filledSellerAssets > 0
-                    && filledSellerAssets < targetSellerAssets
-                    && targetSellerAssets - filledSellerAssets <= maxUnfilledSellerAssets),
-            OutOfOffers()
-        );
+        require(targetSellerAssets - filledSellerAssets <= maxUnfilledSellerAssets, OutOfOffers());
         require(
             filledUnits == 0 || UtilsLib.mulDivDown(filledSellerAssets, WAD, filledUnits) >= minSellerPrice,
             SellerPriceTooLow()

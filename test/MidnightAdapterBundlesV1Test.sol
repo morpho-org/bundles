@@ -1150,14 +1150,6 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
         assertEq(creditOf(address(adapter)), 10_000e18);
     }
 
-    function testPartialFillRequiresNonzeroFill() public {
-        vm.prank(allocator);
-        vm.expectRevert(IMidnightAdapterBundlesV1.OutOfOffers.selector);
-        bundle.midnightAdapterBundlesV1SellWithUnitsTarget(
-            address(adapter), market, 1, type(uint256).max, 0, new OfferFill[](0), vm.getBlockTimestamp()
-        );
-    }
-
     function testSellWithUnitsTargetWithdrawsRepaidCreditFirst() public {
         buyWithAssets(allocator, 15_000e18, 0, twoSellFills(10_000e18));
         relaxSaleGuardrails();
