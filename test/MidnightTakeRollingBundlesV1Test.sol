@@ -830,8 +830,7 @@ contract MidnightTakeRollingBundlesV1Test is TokenTest {
             sourceMarket,
             destMarket,
             units,
-            buyerAssets,
-            netRate(buyerAssets, destUnits),
+            destUnits,
             false,
             toFills(sourceOffer0, sourceOffer1),
             collateralRolls(0),
@@ -877,8 +876,7 @@ contract MidnightTakeRollingBundlesV1Test is TokenTest {
             sourceMarket,
             destMarket,
             type(uint256).max,
-            buyerAssets,
-            netRate(buyerAssets, destUnits),
+            destUnits,
             false,
             sourceFills,
             collateralRolls(type(uint256).max),
@@ -911,8 +909,7 @@ contract MidnightTakeRollingBundlesV1Test is TokenTest {
             sourceMarket,
             destMarket,
             type(uint256).max,
-            DEBT,
-            type(uint64).max,
+            type(uint256).max,
             false,
             toFills(sourceOffer),
             collateralRolls(type(uint256).max),
@@ -930,51 +927,7 @@ contract MidnightTakeRollingBundlesV1Test is TokenTest {
     }
 
     /// @dev The debt cannot be bought back for more than maxBuyerAssets, as the flash loan would not cover it.
-    function testRollBorrowWithBuyMaxBuyerAssets() public {
-        openSourceLoan();
-        fundFlashLoan();
-        Offer memory sourceOffer = makeOffer(sourceMarket, false, lender, 0.99e18, DEBT);
-        Offer memory destOffer = makeOffer(destMarket, true, lender2, 0.95e18, 2 * DEBT);
-        uint256 buyerAssets = DEBT.mulDivUp(buyerPrice(sourceOffer, sourceId), WAD);
-
-        vm.prank(borrower);
-        vm.expectRevert(IMidnightTakeRollingBundlesV1.OutOfOffers.selector);
-        bundles.midnightTakeRollingBundlesV1RollBorrowWithBuy(
-            sourceMarket,
-            destMarket,
-            type(uint256).max,
-            buyerAssets - 1,
-            type(uint64).max,
-            false,
-            toFills(sourceOffer),
-            collateralRolls(type(uint256).max),
-            toFills(destOffer),
-            0,
-            address(0),
-            vm.getBlockTimestamp()
-        );
-
-        vm.prank(borrower);
-        bundles.midnightTakeRollingBundlesV1RollBorrowWithBuy(
-            sourceMarket,
-            destMarket,
-            type(uint256).max,
-            buyerAssets,
-            type(uint64).max,
-            false,
-            toFills(sourceOffer),
-            collateralRolls(type(uint256).max),
-            toFills(destOffer),
-            0,
-            address(0),
-            vm.getBlockTimestamp()
-        );
-
-        assertEq(midnight.debt(sourceId, borrower), 0, "source debt");
-        assertNoResidue();
-    }
-
-    function testRollBorrowWithBuyNetRateTooHigh() public {
+    function testRollBorrowWithBuyUnitsTooHigh() public {
         openSourceLoan();
         fundFlashLoan();
         Offer memory sourceOffer = makeOffer(sourceMarket, false, lender, 0.99e18, DEBT);
@@ -983,13 +936,12 @@ contract MidnightTakeRollingBundlesV1Test is TokenTest {
         uint256 destUnits = buyerAssets.mulDivUp(WAD, sellerPrice(destOffer, destId));
 
         vm.prank(borrower);
-        vm.expectRevert(IMidnightTakeRollingBundlesV1.NetRateTooHigh.selector);
+        vm.expectRevert(IMidnightTakeRollingBundlesV1.UnitsTooHigh.selector);
         bundles.midnightTakeRollingBundlesV1RollBorrowWithBuy(
             sourceMarket,
             destMarket,
             type(uint256).max,
-            DEBT,
-            netRate(buyerAssets, destUnits) - 1,
+            destUnits - 1,
             false,
             toFills(sourceOffer),
             collateralRolls(type(uint256).max),
@@ -1013,8 +965,7 @@ contract MidnightTakeRollingBundlesV1Test is TokenTest {
             sourceMarket,
             destMarket,
             type(uint256).max,
-            DEBT,
-            type(uint64).max,
+            type(uint256).max,
             false,
             toFills(sourceOffer),
             collateralRolls(type(uint256).max),
@@ -1037,8 +988,7 @@ contract MidnightTakeRollingBundlesV1Test is TokenTest {
             sourceMarket,
             destMarket,
             type(uint256).max,
-            DEBT,
-            type(uint64).max,
+            type(uint256).max,
             false,
             toFills(sourceOffer),
             collateralRolls(type(uint256).max),
@@ -1066,8 +1016,7 @@ contract MidnightTakeRollingBundlesV1Test is TokenTest {
             sourceMarket,
             destMarket,
             type(uint256).max,
-            DEBT,
-            netRate(buyerAssets, destUnits),
+            destUnits,
             true,
             toFills(sourceOffer),
             collateralRolls(type(uint256).max),
@@ -1087,30 +1036,6 @@ contract MidnightTakeRollingBundlesV1Test is TokenTest {
     }
 
     /// @dev The repayment is paid with the flash loan, so maxBuyerAssets must cover it.
-    function testRollBorrowWithBuyRepayAboveMaxBuyerAssets() public {
-        openSourceLoan();
-        fundFlashLoan();
-        Offer memory destOffer = makeOffer(destMarket, true, lender2, 0.95e18, 2 * DEBT);
-        OfferFill[] memory noFills = new OfferFill[](0);
-
-        vm.prank(borrower);
-        vm.expectRevert();
-        bundles.midnightTakeRollingBundlesV1RollBorrowWithBuy(
-            sourceMarket,
-            destMarket,
-            type(uint256).max,
-            DEBT - 1,
-            type(uint64).max,
-            true,
-            noFills,
-            collateralRolls(type(uint256).max),
-            toFills(destOffer),
-            0,
-            address(0),
-            vm.getBlockTimestamp()
-        );
-    }
-
     /// @dev Nothing requires the destination market to be different from the source market.
     function testRollBorrowWithBuySameMarket() public {
         openSourceLoan();
@@ -1132,8 +1057,7 @@ contract MidnightTakeRollingBundlesV1Test is TokenTest {
             sourceMarket,
             sourceMarket,
             type(uint256).max,
-            DEBT,
-            type(uint64).max,
+            type(uint256).max,
             false,
             toFills(sellOffer),
             rolls,
@@ -1163,8 +1087,7 @@ contract MidnightTakeRollingBundlesV1Test is TokenTest {
             sourceMarket,
             destMarket,
             type(uint256).max,
-            DEBT,
-            type(uint64).max,
+            type(uint256).max,
             false,
             toFills(sourceOffer),
             collateralRolls(type(uint256).max),
@@ -1179,6 +1102,7 @@ contract MidnightTakeRollingBundlesV1Test is TokenTest {
     function testRollBorrowWithBuyNotReduceOnly() public {
         openSourceLoan();
         fundFlashLoan();
+        deal(address(loanToken), address(blue), DEBT + 1);
         Offer memory sourceOffer = makeOffer(sourceMarket, false, lender, 0.99e18, 2 * DEBT);
 
         vm.prank(borrower);
@@ -1187,8 +1111,7 @@ contract MidnightTakeRollingBundlesV1Test is TokenTest {
             sourceMarket,
             destMarket,
             DEBT + 1,
-            DEBT,
-            type(uint64).max,
+            type(uint256).max,
             false,
             toFills(sourceOffer),
             collateralRolls(type(uint256).max),
@@ -1209,8 +1132,7 @@ contract MidnightTakeRollingBundlesV1Test is TokenTest {
             sourceMarket,
             destMarket,
             DEBT,
-            DEBT,
-            type(uint64).max,
+            type(uint256).max,
             false,
             toFills(makeOffer(sourceMarket, true, lender2, 0.99e18, DEBT)),
             collateralRolls(type(uint256).max),
@@ -1224,8 +1146,7 @@ contract MidnightTakeRollingBundlesV1Test is TokenTest {
             sourceMarket,
             destMarket,
             DEBT,
-            DEBT,
-            type(uint64).max,
+            type(uint256).max,
             false,
             toFills(makeOffer(destMarket, false, lender, 0.99e18, DEBT)),
             collateralRolls(type(uint256).max),
@@ -1245,31 +1166,20 @@ contract MidnightTakeRollingBundlesV1Test is TokenTest {
 
         vm.expectRevert(IMidnightTakeRollingBundlesV1.DeadlinePassed.selector);
         bundles.midnightTakeRollingBundlesV1RollBorrowWithBuy(
-            sourceMarket,
-            destMarket,
-            0,
-            0,
-            0,
-            false,
-            noFills,
-            noRolls,
-            noFills,
-            0,
-            address(0),
-            vm.getBlockTimestamp() - 1
+            sourceMarket, destMarket, 0, 0, false, noFills, noRolls, noFills, 0, address(0), vm.getBlockTimestamp() - 1
         );
         vm.expectRevert(IMidnightTakeRollingBundlesV1.PctExceeded.selector);
         bundles.midnightTakeRollingBundlesV1RollBorrowWithBuy(
-            sourceMarket, destMarket, 0, 0, 0, false, noFills, noRolls, noFills, WAD, address(0), vm.getBlockTimestamp()
+            sourceMarket, destMarket, 0, 0, false, noFills, noRolls, noFills, WAD, address(0), vm.getBlockTimestamp()
         );
         vm.expectRevert(IMidnightTakeRollingBundlesV1.InconsistentLoanToken.selector);
         bundles.midnightTakeRollingBundlesV1RollBorrowWithBuy(
-            sourceMarket, otherMarket, 0, 0, 0, false, noFills, noRolls, noFills, 0, address(0), vm.getBlockTimestamp()
+            sourceMarket, otherMarket, 0, 0, false, noFills, noRolls, noFills, 0, address(0), vm.getBlockTimestamp()
         );
         vm.warp(destMarket.maturity + 1);
         vm.expectRevert(IMidnightTakeRollingBundlesV1.DestMarketMatured.selector);
         bundles.midnightTakeRollingBundlesV1RollBorrowWithBuy(
-            sourceMarket, destMarket, 0, 0, 0, false, noFills, noRolls, noFills, 0, address(0), vm.getBlockTimestamp()
+            sourceMarket, destMarket, 0, 0, false, noFills, noRolls, noFills, 0, address(0), vm.getBlockTimestamp()
         );
     }
 
@@ -1302,8 +1212,7 @@ contract MidnightTakeRollingBundlesV1Test is TokenTest {
             sourceMarket,
             destMarket,
             units,
-            sellerAssets * WAD / units,
-            lendNetRateFromNow(sellerAssets, destUnits),
+            destUnits,
             toFills(sourceOffer0, sourceOffer1),
             toFills(destOffer),
             referralFeePct,
@@ -1341,8 +1250,7 @@ contract MidnightTakeRollingBundlesV1Test is TokenTest {
             sourceMarket,
             destMarket,
             units,
-            sellerAssets * WAD / units,
-            lendNetRateFromNow(sellerAssets, destUnits),
+            destUnits,
             toFills(sourceOffer),
             toFills(destOffer),
             0,
@@ -1372,7 +1280,6 @@ contract MidnightTakeRollingBundlesV1Test is TokenTest {
             sourceMarket,
             sourceMarket,
             type(uint256).max,
-            sellerAssets * WAD / DEBT,
             0,
             toFills(buyOffer),
             toFills(sellOffer),
@@ -1404,8 +1311,7 @@ contract MidnightTakeRollingBundlesV1Test is TokenTest {
             sourceMarket,
             destMarket,
             type(uint256).max,
-            sellerAssets * WAD / DEBT,
-            lendNetRateFromNow(sellerAssets, destUnits),
+            destUnits,
             toFills(expiredOffer, sourceOffer),
             toFills(destOffer),
             0,
@@ -1420,7 +1326,7 @@ contract MidnightTakeRollingBundlesV1Test is TokenTest {
         assertNoResidue();
     }
 
-    function testRollLendWithSellNetRateTooLow() public {
+    function testRollLendWithSellUnitsTooLow() public {
         openSourceLoan();
         Offer memory sourceOffer = makeOffer(sourceMarket, true, lender2, 0.98e18, DEBT);
         Offer memory destOffer = makeDestSellOffer();
@@ -1428,36 +1334,12 @@ contract MidnightTakeRollingBundlesV1Test is TokenTest {
         uint256 destUnits = sellerAssets.mulDivDown(WAD, buyerPrice(destOffer, destId));
 
         vm.prank(lender);
-        vm.expectRevert(IMidnightTakeRollingBundlesV1.NetRateTooLow.selector);
+        vm.expectRevert(IMidnightTakeRollingBundlesV1.UnitsTooLow.selector);
         bundles.midnightTakeRollingBundlesV1RollLendWithSell(
             sourceMarket,
             destMarket,
             DEBT,
-            0,
-            lendNetRateFromNow(sellerAssets, destUnits) + 1,
-            toFills(sourceOffer),
-            toFills(destOffer),
-            0,
-            address(0),
-            0,
-            vm.getBlockTimestamp()
-        );
-    }
-
-    function testRollLendWithSellSellerPriceTooLow() public {
-        openSourceLoan();
-        Offer memory sourceOffer = makeOffer(sourceMarket, true, lender2, 0.98e18, DEBT);
-        Offer memory destOffer = makeDestSellOffer();
-        uint256 sellerAssets = DEBT.mulDivDown(sellerPrice(sourceOffer, sourceId), WAD);
-
-        vm.prank(lender);
-        vm.expectRevert(IMidnightTakeRollingBundlesV1.SellerPriceTooLow.selector);
-        bundles.midnightTakeRollingBundlesV1RollLendWithSell(
-            sourceMarket,
-            destMarket,
-            DEBT,
-            sellerAssets * WAD / DEBT + 1,
-            0,
+            destUnits + 1,
             toFills(sourceOffer),
             toFills(destOffer),
             0,
@@ -1479,7 +1361,6 @@ contract MidnightTakeRollingBundlesV1Test is TokenTest {
             destMarket,
             DEBT + 1,
             0,
-            0,
             toFills(sourceOffer),
             new OfferFill[](0),
             0,
@@ -1500,7 +1381,6 @@ contract MidnightTakeRollingBundlesV1Test is TokenTest {
             destMarket,
             DEBT,
             0,
-            0,
             toFills(sourceOffer),
             new OfferFill[](0),
             0,
@@ -1520,7 +1400,6 @@ contract MidnightTakeRollingBundlesV1Test is TokenTest {
             sourceMarket,
             destMarket,
             DEBT,
-            0,
             0,
             toFills(sourceOffer),
             new OfferFill[](0),
@@ -1544,7 +1423,6 @@ contract MidnightTakeRollingBundlesV1Test is TokenTest {
             destMarket,
             DEBT,
             0,
-            0,
             toFills(sourceOffer),
             toFills(destOffer),
             0,
@@ -1565,7 +1443,6 @@ contract MidnightTakeRollingBundlesV1Test is TokenTest {
             destMarket,
             DEBT,
             0,
-            0,
             toFills(makeOffer(sourceMarket, false, lender2, 0.98e18, DEBT)),
             new OfferFill[](0),
             0,
@@ -1578,7 +1455,6 @@ contract MidnightTakeRollingBundlesV1Test is TokenTest {
             sourceMarket,
             destMarket,
             DEBT,
-            0,
             0,
             toFills(sourceOffer),
             toFills(makeOffer(sourceMarket, false, borrower2, 0.95e18, DEBT)),
@@ -1598,7 +1474,6 @@ contract MidnightTakeRollingBundlesV1Test is TokenTest {
         bundles.midnightTakeRollingBundlesV1RollLendWithSell(
             sourceMarket,
             destMarket,
-            0,
             0,
             0,
             new OfferFill[](0),
@@ -1628,7 +1503,6 @@ contract MidnightTakeRollingBundlesV1Test is TokenTest {
             destMarket,
             sourceMarket,
             DEBT,
-            sellerAssets * WAD / DEBT,
             0,
             toFills(sourceOffer),
             toFills(destOffer),
@@ -1650,15 +1524,15 @@ contract MidnightTakeRollingBundlesV1Test is TokenTest {
 
         vm.expectRevert(IMidnightTakeRollingBundlesV1.DeadlinePassed.selector);
         bundles.midnightTakeRollingBundlesV1RollLendWithSell(
-            sourceMarket, destMarket, 0, 0, 0, noFills, noFills, 0, address(0), 0, vm.getBlockTimestamp() - 1
+            sourceMarket, destMarket, 0, 0, noFills, noFills, 0, address(0), 0, vm.getBlockTimestamp() - 1
         );
         vm.expectRevert(IMidnightTakeRollingBundlesV1.PctExceeded.selector);
         bundles.midnightTakeRollingBundlesV1RollLendWithSell(
-            sourceMarket, destMarket, 0, 0, 0, noFills, noFills, WAD, address(0), 0, vm.getBlockTimestamp()
+            sourceMarket, destMarket, 0, 0, noFills, noFills, WAD, address(0), 0, vm.getBlockTimestamp()
         );
         vm.expectRevert(IMidnightTakeRollingBundlesV1.InconsistentLoanToken.selector);
         bundles.midnightTakeRollingBundlesV1RollLendWithSell(
-            sourceMarket, otherMarket, 0, 0, 0, noFills, noFills, 0, address(0), 0, vm.getBlockTimestamp()
+            sourceMarket, otherMarket, 0, 0, noFills, noFills, 0, address(0), 0, vm.getBlockTimestamp()
         );
     }
 
@@ -1965,10 +1839,9 @@ contract MidnightTakeRollingBundlesV1Test is TokenTest {
         Offer memory destOffer = makeOffer(destMarket, true, lender2, 0.95e18, 2 * DEBT);
         BorrowRoll memory roll;
         roll.destMarket = destMarket;
-        roll.maxNetRate = type(uint64).max;
         roll.collateralRolls = collateralRolls(type(uint256).max);
         roll.destOfferFills = toFills(destOffer);
-        bytes memory data = abi.encode(roll);
+        bytes memory data = abi.encode(roll, type(uint64).max);
         address authorized = makeAddr("authorized");
         vm.prank(borrower);
         midnight.setIsAuthorized(authorized, true, borrower);
@@ -1991,6 +1864,6 @@ contract MidnightTakeRollingBundlesV1Test is TokenTest {
 
         vm.prank(caller);
         vm.expectRevert(IMidnight.Unauthorized.selector);
-        midnight.repay(sourceMarket, DEBT, borrower, address(bundles), abi.encode(roll));
+        midnight.repay(sourceMarket, DEBT, borrower, address(bundles), abi.encode(roll, 0));
     }
 }
