@@ -100,7 +100,7 @@ contract MidnightAdapterBundlesV1DifferentialTest is MidnightAdapterBundlesV1Set
             market,
             15_000e18,
             0,
-            type(uint256).max,
+            type(uint128).max,
             vaultFill,
             idleFunding(vaultFill.length),
             type(uint256).max,
@@ -148,7 +148,7 @@ contract MidnightAdapterBundlesV1DifferentialTest is MidnightAdapterBundlesV1Set
 
         vm.revertToState(snapshot);
         vm.recordLogs();
-        buyWithAssets(allocator, target, type(uint256).max, offerFills);
+        buyWithAssets(allocator, target, type(uint128).max, offerFills);
         assertSameTakes(v2, recordedTakes());
     }
 
@@ -186,7 +186,7 @@ contract MidnightAdapterBundlesV1DifferentialTest is MidnightAdapterBundlesV1Set
             market,
             target,
             0,
-            type(uint256).max,
+            type(uint128).max,
             offerFills,
             idleFunding(offerFills.length),
             type(uint256).max,
