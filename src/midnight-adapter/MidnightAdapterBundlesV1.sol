@@ -124,8 +124,7 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
     /// @dev The average seller price in assets per unit (WAD) must be at least minSellerPrice.
     /// @dev If the adapter has credit, as much credit as possible is withdrawn to the vault before the take loop.
     /// @dev targetUnits = type(uint256).max targets the adapter's credit before withdrawing and taking offers.
-    /// @dev Up to maxUnfilledUnits of the target may remain unfilled. Even when selling all credit, residual credit
-    /// may keep the market in the adapter's marketIds and prevent entry into another market at the maxMarkets limit.
+    /// @dev Up to maxUnfilledUnits of the target may remain unfilled. Even when selling all credit, residual credit may keep the market in the adapter's marketIds and prevent entry into another market at the maxMarkets limit.
     function midnightAdapterBundlesV1SellWithUnitsTarget(
         address adapter,
         Market memory market,
