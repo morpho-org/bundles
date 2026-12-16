@@ -87,7 +87,8 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
     ) external {
         require(block.timestamp <= deadline, DeadlinePassed());
         require(takerCallbackData.length == offerFills.length, InconsistentLength());
-        checkAdapter(adapter);
+        require(IVaultV2(IMidnightAdapter(adapter).parentVault()).isAllocator(msg.sender), Unauthorized());
+        require(IMidnightAdapter(adapter).midnight() == MIDNIGHT, InconsistentMidnight());
         emit MarketOrder(adapter, msg.sender);
         // touchMarket to have the correct settlement fees.
         bytes32 id = IMidnight(MIDNIGHT).touchMarket(market);
@@ -131,7 +132,9 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
         uint256 deadline
     ) external {
         require(block.timestamp <= deadline, DeadlinePassed());
-        address vault = checkAdapter(adapter);
+        address vault = IMidnightAdapter(adapter).parentVault();
+        require(IVaultV2(vault).isAllocator(msg.sender), Unauthorized());
+        require(IMidnightAdapter(adapter).midnight() == MIDNIGHT, InconsistentMidnight());
         emit MarketOrder(adapter, msg.sender);
         // touchMarket to have the correct settlement fees.
         bytes32 id = IMidnight(MIDNIGHT).touchMarket(market);
@@ -180,7 +183,8 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
     ) external {
         require(block.timestamp <= deadline, DeadlinePassed());
         require(takerCallbackData.length == offerFills.length, InconsistentLength());
-        checkAdapter(adapter);
+        require(IVaultV2(IMidnightAdapter(adapter).parentVault()).isAllocator(msg.sender), Unauthorized());
+        require(IMidnightAdapter(adapter).midnight() == MIDNIGHT, InconsistentMidnight());
         emit MarketOrder(adapter, msg.sender);
         // touchMarket to have the correct settlement fees.
         bytes32 id = IMidnight(MIDNIGHT).touchMarket(market);
@@ -227,7 +231,9 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
         uint256 deadline
     ) external {
         require(block.timestamp <= deadline, DeadlinePassed());
-        address vault = checkAdapter(adapter);
+        address vault = IMidnightAdapter(adapter).parentVault();
+        require(IVaultV2(vault).isAllocator(msg.sender), Unauthorized());
+        require(IMidnightAdapter(adapter).midnight() == MIDNIGHT, InconsistentMidnight());
         emit MarketOrder(adapter, msg.sender);
         // touchMarket to have the correct settlement fees.
         bytes32 id = IMidnight(MIDNIGHT).touchMarket(market);
@@ -265,12 +271,6 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
     }
 
     /// INTERNAL FUNCTIONS ///
-
-    function checkAdapter(address adapter) internal view returns (address vault) {
-        vault = IMidnightAdapter(adapter).parentVault();
-        require(IVaultV2(vault).isAllocator(msg.sender), Unauthorized());
-        require(IMidnightAdapter(adapter).midnight() == MIDNIGHT, InconsistentMidnight());
-    }
 
     /// @dev Returns user's credit on market, after fee accrual and slashing.
     function credit(Market memory market, bytes32 id, address user) internal view returns (uint256) {
