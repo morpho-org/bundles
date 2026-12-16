@@ -190,15 +190,19 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
         // touchMarket to have the correct settlement fees.
         bytes32 id = IMidnight(MIDNIGHT).touchMarket(market);
 
+        uint256 targetFilledBuyerAssets = targetBuyerAssets;
+
         uint256 filledUnits;
         uint256 filledBuyerAssets;
-        for (uint256 i; i < offerFills.length && filledBuyerAssets < targetBuyerAssets; i++) {
+        for (uint256 i; i < offerFills.length && filledBuyerAssets < targetFilledBuyerAssets; i++) {
             OfferFill memory fill = offerFills[i];
             require(!fill.offer.buy, InconsistentSide());
             require(IdLib.toId(fill.offer.market) == id, InconsistentMarket());
             require(IMidnight(MIDNIGHT).continuousFee(id) <= maxContinuousFee, ContinuousFeeAboveMax());
             uint256 unitsToTake = min(
-                TakeAmountsLib.buyerAssetsToUnits(MIDNIGHT, id, fill.offer, targetBuyerAssets - filledBuyerAssets),
+                TakeAmountsLib.buyerAssetsToUnits(
+                    MIDNIGHT, id, fill.offer, targetFilledBuyerAssets - filledBuyerAssets
+                ),
                 fill.units,
                 ConsumableUnitsLib.consumableUnits(MIDNIGHT, id, fill.offer),
                 fill.offer.reduceOnly ? credit(market, id, fill.offer.maker) : type(uint256).max
@@ -212,7 +216,7 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
             } catch {}
         }
 
-        require(targetBuyerAssets - filledBuyerAssets <= maxUnfilledBuyerAssets, OutOfOffers());
+        require(targetFilledBuyerAssets - filledBuyerAssets <= maxUnfilledBuyerAssets, OutOfOffers());
         require(filledBuyerAssets <= UtilsLib.mulDivDown(maxBuyerPrice, filledUnits, WAD), BuyerPriceTooHigh());
     }
 
@@ -234,17 +238,21 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
         // touchMarket to have the correct settlement fees.
         bytes32 id = IMidnight(MIDNIGHT).touchMarket(market);
 
+        uint256 targetFilledSellerAssets = targetSellerAssets;
+
         uint256 withdrawUnits =
-            min(targetSellerAssets, credit(market, id, adapter), IMidnight(MIDNIGHT).withdrawable(id));
+            min(targetFilledSellerAssets, credit(market, id, adapter), IMidnight(MIDNIGHT).withdrawable(id));
         if (withdrawUnits > 0) IVaultV2(vault).deallocate(adapter, abi.encode(market), withdrawUnits);
         uint256 filledUnits = withdrawUnits;
         uint256 filledSellerAssets = withdrawUnits;
-        for (uint256 i; i < offerFills.length && filledSellerAssets < targetSellerAssets; i++) {
+        for (uint256 i; i < offerFills.length && filledSellerAssets < targetFilledSellerAssets; i++) {
             OfferFill memory fill = offerFills[i];
             require(fill.offer.buy, InconsistentSide());
             require(IdLib.toId(fill.offer.market) == id, InconsistentMarket());
             uint256 unitsToTake = min(
-                TakeAmountsLib.sellerAssetsToUnits(MIDNIGHT, id, fill.offer, targetSellerAssets - filledSellerAssets),
+                TakeAmountsLib.sellerAssetsToUnits(
+                    MIDNIGHT, id, fill.offer, targetFilledSellerAssets - filledSellerAssets
+                ),
                 fill.units,
                 ConsumableUnitsLib.consumableUnits(MIDNIGHT, id, fill.offer),
                 fill.offer.reduceOnly ? debt(id, fill.offer.maker) : type(uint256).max,
@@ -258,7 +266,7 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
             } catch {}
         }
 
-        require(targetSellerAssets - filledSellerAssets <= maxUnfilledSellerAssets, OutOfOffers());
+        require(targetFilledSellerAssets - filledSellerAssets <= maxUnfilledSellerAssets, OutOfOffers());
         require(filledSellerAssets >= UtilsLib.mulDivUp(minSellerPrice, filledUnits, WAD), SellerPriceTooLow());
     }
 
