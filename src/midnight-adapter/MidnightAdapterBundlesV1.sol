@@ -55,12 +55,7 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
             InvalidRatifierResponse()
         );
 
-        (bool success, bytes memory returndata) = LOG.call(payload);
-        if (!success) {
-            assembly ("memory-safe") {
-                revert(add(returndata, 0x20), mload(returndata))
-            }
-        }
+        log(payload);
     }
 
     /// TAKE-SIDE EXTERNAL FUNCTIONS ///
@@ -301,6 +296,16 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
             return UtilsLib.min(bound, type(uint128).max);
         } catch {
             return type(uint128).max;
+        }
+    }
+
+    /// @dev Calls the log contract and bubbles up any revert data.
+    function log(bytes memory payload) internal {
+        (bool success, bytes memory returndata) = LOG.call(payload);
+        if (!success) {
+            assembly ("memory-safe") {
+                revert(add(returndata, 0x20), mload(returndata))
+            }
         }
     }
 
