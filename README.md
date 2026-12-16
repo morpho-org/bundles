@@ -57,6 +57,9 @@ Otherwise, the bundle could authorize a caller using another vault's allocator l
 Both the caller and the bundle must be allocators of the vault.
 Nothing is authorized on Midnight and no token approval is needed: the vault pays and receives through the adapter.
 
+Orders may leave up to a maximum unfilled amount (zero for "fill-or-kill").
+Slippage is bounded by an average price of assets per unit.
+
 Withdrawing credit (only) can be done through the sell functions with a nonzero target and an empty `offerFills` array.
 The bundle withdraws through `VaultV2.deallocate`.
 

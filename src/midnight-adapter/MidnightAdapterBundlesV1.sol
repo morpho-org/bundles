@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Morpho Association
 pragma solidity 0.8.34;
 
+import {WAD} from "../../lib/vault-v2/lib/midnight/src/libraries/ConstantsLib.sol";
 import {IMidnight, Market, Offer} from "../../lib/vault-v2/lib/midnight/src/interfaces/IMidnight.sol";
 import {IBuyerAssetsBound} from "../../lib/vault-v2/lib/midnight/src/interfaces/ICallbacks.sol";
 import {
@@ -64,6 +65,8 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
 
     /// TAKE-SIDE EXTERNAL FUNCTIONS ///
 
+    // Each order attempts the full target. Set the maximum shortfall to zero for fill-or-kill.
+    // Any shortfall counts, including offers that disappeared or small takes rejected by adapter rate checks.
     // Only touched offers are checked to point to the given market.
     // The buy/sell functions below skip the offer if the take reverted. This avoids reverting the whole call when other offers passed as argument still have liquidity.
     // The vault is always the tokens payer (for buy) and the tokens receiver (for sell and withdraw), through the adapter.
@@ -73,13 +76,14 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
     // On buys, takerCallbackData[i] selects the funding source for offerFills[i].
     // Use abi.encode(address(0), "", address(0)) for the vault's idle assets.
 
-    /// @dev The vault will pay at most maxBuyerAssets.
-    /// @dev The adapter will buy exactly targetUnits.
+    /// @dev The average buyer price in assets per unit (WAD) must be at most maxBuyerPrice.
+    /// @dev The adapter may leave up to maxUnfilledUnits of targetUnits unfilled.
     function midnightAdapterBundlesV1BuyWithUnitsTarget(
         address adapter,
         Market memory market,
         uint256 targetUnits,
-        uint256 maxBuyerAssets,
+        uint256 maxUnfilledUnits,
+        uint256 maxBuyerPrice,
         OfferFill[] memory offerFills,
         bytes[] calldata takerCallbackData,
         uint256 maxContinuousFee,
@@ -115,19 +119,20 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
             } catch {}
         }
 
-        require(filledUnits == targetUnits, OutOfOffers());
-        require(filledBuyerAssets <= maxBuyerAssets, BuyerAssetsTooHigh());
+        require(targetUnits - filledUnits <= maxUnfilledUnits, OutOfOffers());
+        require(filledBuyerAssets <= UtilsLib.mulDivDown(maxBuyerPrice, filledUnits, WAD), BuyerPriceTooHigh());
     }
 
-    /// @dev The vault will receive at least minSellerAssets.
+    /// @dev The average seller price in assets per unit (WAD) must be at least minSellerPrice.
     /// @dev If the adapter has credit, as much credit as possible is withdrawn to the vault before the take loop.
     /// @dev targetUnits = type(uint256).max targets the adapter's credit before withdrawing and taking offers.
-    /// @dev Small remainders can cause OutOfOffers() because the adapter's maxNetSellRate check rejects sales of positive net credit when sellerAssets rounds down to zero.
+    /// @dev Up to maxUnfilledUnits of the target may remain unfilled. Even when selling all credit, residual credit may keep the market in the adapter's marketIds and prevent entry into another market at the maxMarkets limit.
     function midnightAdapterBundlesV1SellWithUnitsTarget(
         address adapter,
         Market memory market,
         uint256 targetUnits,
-        uint256 minSellerAssets,
+        uint256 maxUnfilledUnits,
+        uint256 minSellerPrice,
         OfferFill[] memory offerFills,
         uint256 deadline
     ) external {
@@ -165,17 +170,18 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
             } catch {}
         }
 
-        require(filledUnits == targetUnits, OutOfOffers());
-        require(filledSellerAssets >= minSellerAssets, SellerAssetsTooLow());
+        require(targetUnits - filledUnits <= maxUnfilledUnits, OutOfOffers());
+        require(filledSellerAssets >= UtilsLib.mulDivUp(minSellerPrice, filledUnits, WAD), SellerPriceTooLow());
     }
 
-    /// @dev Total loan assets paid by the vault is targetBuyerAssets.
-    /// @dev The adapter will buy at least minUnits.
+    /// @dev The vault may pay up to maxUnfilledBuyerAssets less than targetBuyerAssets.
+    /// @dev The average buyer price in assets per unit (WAD) must be at most maxBuyerPrice.
     function midnightAdapterBundlesV1BuyWithAssetsTarget(
         address adapter,
         Market memory market,
         uint256 targetBuyerAssets,
-        uint256 minUnits,
+        uint256 maxUnfilledBuyerAssets,
+        uint256 maxBuyerPrice,
         OfferFill[] memory offerFills,
         bytes[] calldata takerCallbackData,
         uint256 maxContinuousFee,
@@ -215,18 +221,19 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
             } catch {}
         }
 
-        require(filledBuyerAssets == targetFilledBuyerAssets, OutOfOffers());
-        require(filledUnits >= minUnits, UnitsTooLow());
+        require(targetFilledBuyerAssets - filledBuyerAssets <= maxUnfilledBuyerAssets, OutOfOffers());
+        require(filledBuyerAssets <= UtilsLib.mulDivDown(maxBuyerPrice, filledUnits, WAD), BuyerPriceTooHigh());
     }
 
-    /// @dev Total loan assets received by the vault is targetSellerAssets.
+    /// @dev The vault may receive up to maxUnfilledSellerAssets less than targetSellerAssets.
     /// @dev If the adapter has credit, as much credit as possible is withdrawn to the vault before the take loop.
-    /// @dev The adapter will lose at most maxUnits.
+    /// @dev The average seller price in assets per unit (WAD) must be at least minSellerPrice.
     function midnightAdapterBundlesV1SellWithAssetsTarget(
         address adapter,
         Market memory market,
         uint256 targetSellerAssets,
-        uint256 maxUnits,
+        uint256 maxUnfilledSellerAssets,
+        uint256 minSellerPrice,
         OfferFill[] memory offerFills,
         uint256 deadline
     ) external {
@@ -266,8 +273,8 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
             } catch {}
         }
 
-        require(filledSellerAssets == targetFilledSellerAssets, OutOfOffers());
-        require(filledUnits <= maxUnits, UnitsTooHigh());
+        require(targetFilledSellerAssets - filledSellerAssets <= maxUnfilledSellerAssets, OutOfOffers());
+        require(filledSellerAssets >= UtilsLib.mulDivUp(minSellerPrice, filledUnits, WAD), SellerPriceTooLow());
     }
 
     /// INTERNAL FUNCTIONS ///

@@ -15,7 +15,7 @@ interface IMidnightAdapterBundlesV1 {
     event MarketOrder(address indexed adapter, address indexed allocator);
 
     /// ERRORS ///
-    error BuyerAssetsTooHigh();
+    error BuyerPriceTooHigh();
     error ContinuousFeeAboveMax();
     error DeadlinePassed();
     error InconsistentLength();
@@ -24,10 +24,8 @@ interface IMidnightAdapterBundlesV1 {
     error InconsistentSide();
     error InvalidRatifierResponse();
     error OutOfOffers();
-    error SellerAssetsTooLow();
     error Unauthorized();
-    error UnitsTooHigh();
-    error UnitsTooLow();
+    error SellerPriceTooLow();
 
     /// STORAGE GETTERS ///
     function MIDNIGHT() external view returns (address);
@@ -46,7 +44,8 @@ interface IMidnightAdapterBundlesV1 {
         address adapter,
         Market memory market,
         uint256 targetUnits,
-        uint256 maxBuyerAssets,
+        uint256 maxUnfilledUnits,
+        uint256 maxBuyerPrice,
         OfferFill[] memory offerFills,
         bytes[] calldata takerCallbackData,
         uint256 maxContinuousFee,
@@ -57,7 +56,8 @@ interface IMidnightAdapterBundlesV1 {
         address adapter,
         Market memory market,
         uint256 targetUnits,
-        uint256 minSellerAssets,
+        uint256 maxUnfilledUnits,
+        uint256 minSellerPrice,
         OfferFill[] memory offerFills,
         uint256 deadline
     ) external;
@@ -66,7 +66,8 @@ interface IMidnightAdapterBundlesV1 {
         address adapter,
         Market memory market,
         uint256 targetBuyerAssets,
-        uint256 minUnits,
+        uint256 maxUnfilledBuyerAssets,
+        uint256 maxBuyerPrice,
         OfferFill[] memory offerFills,
         bytes[] calldata takerCallbackData,
         uint256 maxContinuousFee,
@@ -77,7 +78,8 @@ interface IMidnightAdapterBundlesV1 {
         address adapter,
         Market memory market,
         uint256 targetSellerAssets,
-        uint256 maxUnits,
+        uint256 maxUnfilledSellerAssets,
+        uint256 minSellerPrice,
         OfferFill[] memory offerFills,
         uint256 deadline
     ) external;
