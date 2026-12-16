@@ -36,7 +36,7 @@ The taker is msg.sender and must authorize the bundle on Midnight and approve it
 
 Maker-side:
 
-- `midnightAdapterBundlesV1Make` — ratify a root for the MidnightAdapter and publish the offer payload to Midnight's Log in the same transaction.
+- `midnightAdapterBundlesV1Make` — post or replace the MidnightAdapter's offers in a single transaction.
 
 Both the caller and the bundle must be allocators of the adapter's parent vault. No Midnight authorization is needed.
 Supports `MidnightAdapterPriceRatifierV1` and `MidnightAdapterRateRatifierV1`. The adapter must enable the selected sub-ratifier before the offers can be taken.

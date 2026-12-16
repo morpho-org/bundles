@@ -4,6 +4,11 @@ pragma solidity >=0.8.0;
 
 import {Market, Offer} from "../../../lib/vault-v2/lib/midnight/src/interfaces/IMidnight.sol";
 
+struct GroupCancellation {
+    bytes32 group;
+    uint128 maxConsumed;
+}
+
 struct OfferFill {
     Offer offer;
     bytes ratifierData;
@@ -16,6 +21,7 @@ interface IMidnightAdapterBundlesV1 {
 
     /// ERRORS ///
     error BuyerPriceTooHigh();
+    error ConsumedAboveMax();
     error ContinuousFeeAboveMax();
     error DeadlinePassed();
     error InconsistentLength();
@@ -36,6 +42,7 @@ interface IMidnightAdapterBundlesV1 {
         address adapter,
         address subRatifier,
         bytes32 newRoot,
+        GroupCancellation[] calldata groupsToCancel,
         bytes memory payload,
         uint256 deadline
     ) external;
