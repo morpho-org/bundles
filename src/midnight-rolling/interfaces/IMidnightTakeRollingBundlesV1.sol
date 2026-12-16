@@ -12,7 +12,6 @@ struct CollateralRoll {
 
 struct BorrowRoll {
     Market destMarket;
-    uint256 maxNetRate;
     CollateralRoll[] collateralRolls;
     OfferFill[] destOfferFills;
     uint256 referralFeePct;
@@ -39,8 +38,9 @@ interface IMidnightTakeRollingBundlesV1 {
     error NotReduceOnly();
     error OutOfOffers();
     error PctExceeded();
-    error SellerPriceTooLow();
     error UnauthorizedCallback();
+    error UnitsTooHigh();
+    error UnitsTooLow();
 
     /// STORAGE GETTERS ///
     function MIDNIGHT() external view returns (address);
@@ -63,8 +63,7 @@ interface IMidnightTakeRollingBundlesV1 {
         Market memory sourceMarket,
         Market memory destMarket,
         uint256 targetUnits,
-        uint256 maxBuyerAssets,
-        uint256 maxNetRate,
+        uint256 maxUnits,
         bool repayEnabled,
         OfferFill[] memory sourceOfferFills,
         CollateralRoll[] memory collateralRolls,
@@ -78,8 +77,7 @@ interface IMidnightTakeRollingBundlesV1 {
         Market memory sourceMarket,
         Market memory destMarket,
         uint256 targetUnits,
-        uint256 minSellerPrice,
-        uint256 minNetRate,
+        uint256 minUnits,
         OfferFill[] memory sourceOfferFills,
         OfferFill[] memory destOfferFills,
         uint256 referralFeePct,

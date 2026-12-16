@@ -23,7 +23,7 @@ import {
 /// @dev Rolls a Midnight position from a source market to a destination market with the same loan token, by taking existing offers.
 /// @dev All entrypoints revert if the destination market has matured. Nothing requires the destination market to mature later than the source market.
 /// @dev Users must make sure that the oracles and the LLTVs of the destination market are appropriate; otherwise, their position on the destination market could be left close to liquidation.
-/// @dev The rate and price bounds should take into consideration that they are checked on amounts rounded against msg.sender by up to 1 per take.
+/// @dev The rate and units bounds should take into consideration that they are checked on amounts rounded against msg.sender by up to 1 per take.
 /// @dev Only touched offers are checked to point to the expected market.
 /// @dev Offers are skipped if their take reverts. This avoids reverting the whole call when other offers passed as argument still have liquidity.
 /// @dev Offers are taken in the order they are passed. One sensible strategy is to sort them by price (increasing to buy, decreasing to sell).
@@ -85,12 +85,12 @@ contract MidnightTakeRollingBundlesV1 is IMidnightTakeRollingBundlesV1, IRepayCa
         bytes memory data = abi.encode(
             BorrowRoll({
                 destMarket: destMarket,
-                maxNetRate: maxNetRate,
                 collateralRolls: collateralRolls,
                 destOfferFills: destOfferFills,
                 referralFeePct: referralFeePct,
                 referralFeeRecipient: referralFeeRecipient
-            })
+            }),
+            maxNetRate
         );
         inRollBorrowWithRepay = true;
         IMidnight(MIDNIGHT).repay(sourceMarket, repayUnits, msg.sender, address(this), data);
@@ -100,12 +100,8 @@ contract MidnightTakeRollingBundlesV1 is IMidnightTakeRollingBundlesV1, IRepayCa
     /// @dev targetUnits = type(uint256).max targets msg.sender's debt on sourceMarket before taking offers.
     /// @dev Only msg.sender's debt can be bought back: msg.sender's credit on sourceMarket never increases.
     /// @dev If repayEnabled and msg.sender has debt, the remaining amount not covered by the take loop is repaid.
-    /// @dev The purchases and the repayment are paid with a flash loan of maxBuyerAssets from Blue, repaid with what is sold on destMarket: Blue must hold that amount of the loan token, and maxBuyerAssets must not be zero.
-    /// @dev maxBuyerAssets thus upper-bounds filledBuyerAssets, the loan assets paid to buy back and repay the debt on sourceMarket: a take on sourceMarket that costs more than what is left of the flash loan is skipped.
-    /// @dev maxBuyerAssets does not include the referral fee, which is bounded by maxNetRate.
-    /// @dev The bound relies on this contract holding no loan token besides the flash loan: loan tokens sent to this contract beforehand can be spent on top of maxBuyerAssets.
-    /// @dev maxNetRate upper-bounds the realized rate on destMarket, net of the settlement fee and the referral fee: the units sold on destMarket are at most filledBuyerAssets * (1 + maxNetRate * timeToMaturity).
-    /// @dev maxNetRate is a WAD-scaled per-second rate, quoted as simple interest over the time to maturity of destMarket.
+    /// @dev The purchases and the repayment are paid with a flash loan of targetUnits from Blue, repaid with what is sold on destMarket: Blue must hold that amount of the loan token, and targetUnits must not be zero.
+    /// @dev maxUnits upper-bounds the units sold on destMarket, after the settlement fees and the referral fee.
     /// @dev The referral fee is filledBuyerAssets * referralFeePct / (WAD - referralFeePct).
     /// @dev Source makers are paid before the destination offers are taken, so they can fund destination buy offers with the proceeds.
     /// @dev The collateral, the health and the destination offers are handled as in midnightTakeRollingBundlesV1RollBorrowWithRepay.
@@ -113,8 +109,7 @@ contract MidnightTakeRollingBundlesV1 is IMidnightTakeRollingBundlesV1, IRepayCa
         Market memory sourceMarket,
         Market memory destMarket,
         uint256 targetUnits,
-        uint256 maxBuyerAssets,
-        uint256 maxNetRate,
+        uint256 maxUnits,
         bool repayEnabled,
         OfferFill[] memory sourceOfferFills,
         CollateralRoll[] memory collateralRolls,
@@ -140,15 +135,15 @@ contract MidnightTakeRollingBundlesV1 is IMidnightTakeRollingBundlesV1, IRepayCa
             sourceOfferFills,
             BorrowRoll({
                 destMarket: destMarket,
-                maxNetRate: maxNetRate,
                 collateralRolls: collateralRolls,
                 destOfferFills: destOfferFills,
                 referralFeePct: referralFeePct,
                 referralFeeRecipient: referralFeeRecipient
-            })
+            }),
+            maxUnits
         );
         TokenLib.forceApproveMax(sourceMarket.loanToken, BLUE);
-        IMorpho(BLUE).flashLoan(sourceMarket.loanToken, maxBuyerAssets, data);
+        IMorpho(BLUE).flashLoan(sourceMarket.loanToken, targetUnits, data);
     }
 
     /// LEND ROLL ///
@@ -157,10 +152,7 @@ contract MidnightTakeRollingBundlesV1 is IMidnightTakeRollingBundlesV1, IRepayCa
     /// @dev targetUnits = type(uint256).max targets msg.sender's credit on sourceMarket before withdrawing and taking offers.
     /// @dev Only msg.sender's credit can be sold: msg.sender's debt on sourceMarket never increases.
     /// @dev If msg.sender has credit, as much credit as possible is withdrawn before the take loop.
-    /// @dev minSellerPrice lower-bounds the WAD-scaled price at which the credit is sold on sourceMarket, net of the settlement fee: filledSellerAssets is at least targetUnits * minSellerPrice / WAD, where filledSellerAssets is the loan assets received on sourceMarket.
-    /// @dev minNetRate lower-bounds the realized rate on destMarket, net of the settlement fee and the referral fee: the units bought on destMarket are at least filledSellerAssets * (1 + minNetRate * timeToMaturity).
-    /// @dev minNetRate is a WAD-scaled per-second rate, quoted as simple interest over the time to maturity of destMarket. It does not account for the continuous fees.
-    /// @dev minNetRate = 0 only requires the referral fee to be lower than the discount at which the units are bought.
+    /// @dev minUnits lower-bounds the units bought on destMarket, after the settlement fees and the referral fee. It does not account for the continuous fees.
     /// @dev The referral fee is filledSellerAssets * referralFeePct / WAD.
     /// @dev If msg.sender has debt on destMarket, buying reduces it before increasing the credit.
     /// @dev The destMarket continuous fee must be at most maxContinuousFee when taking offers.
@@ -168,8 +160,7 @@ contract MidnightTakeRollingBundlesV1 is IMidnightTakeRollingBundlesV1, IRepayCa
         Market memory sourceMarket,
         Market memory destMarket,
         uint256 targetUnits,
-        uint256 minSellerPrice,
-        uint256 minNetRate,
+        uint256 minUnits,
         OfferFill[] memory sourceOfferFills,
         OfferFill[] memory destOfferFills,
         uint256 referralFeePct,
@@ -216,16 +207,12 @@ contract MidnightTakeRollingBundlesV1 is IMidnightTakeRollingBundlesV1, IRepayCa
         }
 
         require(filledUnits == targetUnits, OutOfOffers());
-        require(filledSellerAssets * WAD >= targetUnits * minSellerPrice, SellerPriceTooLow());
 
         uint256 referralFeeAssets = filledSellerAssets.mulDivDown(referralFeePct, WAD);
         uint256 filledDestUnits =
             executeBuy(destMarket, destId, filledSellerAssets - referralFeeAssets, destOfferFills, maxContinuousFee);
 
-        require(
-            filledDestUnits * WAD >= filledSellerAssets * (WAD + minNetRate * (destMarket.maturity - block.timestamp)),
-            NetRateTooLow()
-        );
+        require(filledDestUnits >= minUnits, UnitsTooLow());
 
         if (referralFeeAssets > 0) {
             SafeTransferLib.safeTransfer(destMarket.loanToken, referralFeeRecipient, referralFeeAssets);
@@ -296,10 +283,10 @@ contract MidnightTakeRollingBundlesV1 is IMidnightTakeRollingBundlesV1, IRepayCa
         require(msg.sender == MIDNIGHT && inRollBorrowWithRepay, UnauthorizedCallback());
         inRollBorrowWithRepay = false;
 
-        BorrowRoll memory roll = abi.decode(data, (BorrowRoll));
+        (BorrowRoll memory roll, uint256 maxNetRate) = abi.decode(data, (BorrowRoll, uint256));
         uint256 filledUnits = moveCollateralAndSell(roll, sourceMarket, sourceId, onBehalf, repayUnits);
         require(
-            repayUnits * (WAD + roll.maxNetRate * (roll.destMarket.maturity - block.timestamp)) >= filledUnits * WAD,
+            repayUnits * (WAD + maxNetRate * (roll.destMarket.maturity - block.timestamp)) >= filledUnits * WAD,
             NetRateTooHigh()
         );
 
@@ -320,8 +307,9 @@ contract MidnightTakeRollingBundlesV1 is IMidnightTakeRollingBundlesV1, IRepayCa
             uint256 targetUnits,
             bool repayEnabled,
             OfferFill[] memory sourceOfferFills,
-            BorrowRoll memory roll
-        ) = abi.decode(data, (address, Market, uint256, bool, OfferFill[], BorrowRoll));
+            BorrowRoll memory roll,
+            uint256 maxUnits
+        ) = abi.decode(data, (address, Market, uint256, bool, OfferFill[], BorrowRoll, uint256));
         // touchMarket to have the correct settlement fees.
         bytes32 sourceId = IMidnight(MIDNIGHT).touchMarket(sourceMarket);
         TokenLib.forceApproveMax(sourceMarket.loanToken, MIDNIGHT);
@@ -357,11 +345,7 @@ contract MidnightTakeRollingBundlesV1 is IMidnightTakeRollingBundlesV1, IRepayCa
         require(filledUnits == targetUnits, OutOfOffers());
 
         uint256 filledDestUnits = moveCollateralAndSell(roll, sourceMarket, sourceId, user, filledBuyerAssets);
-        require(
-            filledBuyerAssets * (WAD + roll.maxNetRate * (roll.destMarket.maturity - block.timestamp))
-                >= filledDestUnits * WAD,
-            NetRateTooHigh()
-        );
+        require(filledDestUnits <= maxUnits, UnitsTooHigh());
     }
 
     /// INTERNAL FUNCTIONS ///
