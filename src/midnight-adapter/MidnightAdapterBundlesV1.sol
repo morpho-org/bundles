@@ -76,7 +76,7 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
     // On buys, takerCallbackData[i] selects the funding source for offerFills[i].
     // Use abi.encode(address(0), "", address(0)) for the vault's idle assets.
 
-    /// @dev The average buyer price in assets per unit (WAD) must be at most maxBuyerPrice.
+    /// @dev The average buyer price in assets per unit (WAD) must be at most maxBuyerPrice. Set maxBuyerPrice to type(uint128).max to disable this limit.
     /// @dev The adapter may leave up to maxUnfilledUnits of targetUnits unfilled.
     function midnightAdapterBundlesV1BuyWithUnitsTarget(
         address adapter,
@@ -175,7 +175,7 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
     }
 
     /// @dev The vault may pay up to maxUnfilledBuyerAssets less than targetBuyerAssets.
-    /// @dev The average buyer price in assets per unit (WAD) must be at most maxBuyerPrice.
+    /// @dev The average buyer price in assets per unit (WAD) must be at most maxBuyerPrice. Set maxBuyerPrice to type(uint128).max to disable this limit.
     function midnightAdapterBundlesV1BuyWithAssetsTarget(
         address adapter,
         Market memory market,
