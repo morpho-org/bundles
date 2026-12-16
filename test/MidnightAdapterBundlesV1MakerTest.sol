@@ -10,7 +10,10 @@ import {
     IMidnightAdapterPriceRatifierV1
 } from "../lib/vault-v2/src/adapters/midnight/ratifiers/interfaces/IMidnightAdapterPriceRatifierV1.sol";
 import {IVaultV2} from "../lib/vault-v2/src/interfaces/IVaultV2.sol";
-import {IMidnightAdapterBundlesV1} from "../src/midnight-adapter/interfaces/IMidnightAdapterBundlesV1.sol";
+import {
+    IMidnightAdapterBundlesV1,
+    GroupCancellation
+} from "../src/midnight-adapter/interfaces/IMidnightAdapterBundlesV1.sol";
 import {MidnightAdapterBundlesV1Setup} from "./MidnightAdapterBundlesV1Test.sol";
 
 contract MidnightAdapterBundlesV1MakerTest is MidnightAdapterBundlesV1Setup {
@@ -20,6 +23,41 @@ contract MidnightAdapterBundlesV1MakerTest is MidnightAdapterBundlesV1Setup {
     function setUp() public override {
         super.setUp();
         priceRatifier = IMidnightAdapterPriceRatifierV1(deployCode("MidnightAdapterPriceRatifierV1"));
+    }
+
+    function testMakeCancelsMultipleGroups() public {
+        GroupCancellation[] memory groups = new GroupCancellation[](2);
+        groups[0] = GroupCancellation(bytes32("first"), 0);
+        groups[1] = GroupCancellation(bytes32("second"), 10);
+
+        vm.startPrank(allocator);
+        adapter.setConsumed(groups[1].group, 10);
+        bundle.midnightAdapterBundlesV1Make(
+            address(adapter), address(priceRatifier), ROOT, groups, "offers", vm.getBlockTimestamp()
+        );
+        vm.stopPrank();
+
+        assertTrue(priceRatifier.isRootRatified(address(adapter), ROOT));
+        assertEq(midnight.consumed(address(adapter), groups[0].group), type(uint128).max);
+        assertEq(midnight.consumed(address(adapter), groups[1].group), type(uint128).max);
+    }
+
+    function testMakeRollsBackWhenConsumedAboveMax() public {
+        GroupCancellation[] memory groups = new GroupCancellation[](2);
+        groups[0] = GroupCancellation(bytes32("first"), type(uint128).max);
+        groups[1] = GroupCancellation(bytes32("second"), 9);
+
+        vm.startPrank(allocator);
+        adapter.setConsumed(groups[1].group, 10);
+        vm.expectRevert(IMidnightAdapterBundlesV1.ConsumedAboveMax.selector);
+        bundle.midnightAdapterBundlesV1Make(
+            address(adapter), address(priceRatifier), ROOT, groups, "offers", vm.getBlockTimestamp()
+        );
+        vm.stopPrank();
+
+        assertFalse(priceRatifier.isRootRatified(address(adapter), ROOT));
+        assertEq(midnight.consumed(address(adapter), groups[0].group), 0);
+        assertEq(midnight.consumed(address(adapter), groups[1].group), 10);
     }
 
     function testMakeWithPriceRatifier() public {
@@ -42,7 +80,9 @@ contract MidnightAdapterBundlesV1MakerTest is MidnightAdapterBundlesV1Setup {
     function testMakeUnauthorizedSentinel() public {
         vm.prank(sentinel);
         vm.expectRevert(IMidnightAdapterBundlesV1.Unauthorized.selector);
-        bundle.midnightAdapterBundlesV1Make(address(adapter), address(priceRatifier), ROOT, "", vm.getBlockTimestamp());
+        bundle.midnightAdapterBundlesV1Make(
+            address(adapter), address(priceRatifier), ROOT, new GroupCancellation[](0), "", vm.getBlockTimestamp()
+        );
     }
 
     function testMakeRequiresBundleAllocatorRole() public {
@@ -50,14 +90,18 @@ contract MidnightAdapterBundlesV1MakerTest is MidnightAdapterBundlesV1Setup {
 
         vm.prank(allocator);
         vm.expectRevert(IMidnightAdapterPriceRatifierV1.Unauthorized.selector);
-        bundle.midnightAdapterBundlesV1Make(address(adapter), address(priceRatifier), ROOT, "", vm.getBlockTimestamp());
+        bundle.midnightAdapterBundlesV1Make(
+            address(adapter), address(priceRatifier), ROOT, new GroupCancellation[](0), "", vm.getBlockTimestamp()
+        );
     }
 
     function testMakeExpired() public {
         vm.warp(2);
         vm.prank(allocator);
         vm.expectRevert(IMidnightAdapterBundlesV1.DeadlinePassed.selector);
-        bundle.midnightAdapterBundlesV1Make(address(adapter), address(priceRatifier), ROOT, "", 1);
+        bundle.midnightAdapterBundlesV1Make(
+            address(adapter), address(priceRatifier), ROOT, new GroupCancellation[](0), "", 1
+        );
     }
 
     function testMakeRejectsInvalidRatifierResponse() public {
@@ -69,18 +113,23 @@ contract MidnightAdapterBundlesV1MakerTest is MidnightAdapterBundlesV1Setup {
 
         vm.prank(allocator);
         vm.expectRevert(IMidnightAdapterBundlesV1.InvalidRatifierResponse.selector);
-        bundle.midnightAdapterBundlesV1Make(address(adapter), address(priceRatifier), ROOT, "", vm.getBlockTimestamp());
+        bundle.midnightAdapterBundlesV1Make(
+            address(adapter), address(priceRatifier), ROOT, new GroupCancellation[](0), "", vm.getBlockTimestamp()
+        );
     }
 
-    function testMakeRollsBackRatificationWhenLogReverts() public {
+    function testMakeRollsBackCancellationAndRatificationWhenLogReverts() public {
+        GroupCancellation[] memory groups = new GroupCancellation[](1);
+        groups[0] = GroupCancellation(bytes32("old"), 0);
         bytes memory payload = "offers";
         vm.mockCallRevert(address(offerLog), payload, abi.encodeWithSelector(Log.DataTooLong.selector));
 
         vm.prank(allocator);
         vm.expectRevert(Log.DataTooLong.selector);
         bundle.midnightAdapterBundlesV1Make(
-            address(adapter), address(priceRatifier), ROOT, payload, vm.getBlockTimestamp()
+            address(adapter), address(priceRatifier), ROOT, groups, payload, vm.getBlockTimestamp()
         );
+        assertEq(midnight.consumed(address(adapter), groups[0].group), 0);
         assertFalse(priceRatifier.isRootRatified(address(adapter), ROOT));
     }
 
@@ -109,7 +158,7 @@ contract MidnightAdapterBundlesV1MakerTest is MidnightAdapterBundlesV1Setup {
         vm.expectEmit(address(offerLog));
         emit Log.Data(payload);
         bundle.midnightAdapterBundlesV1Make(
-            address(adapter), address(subRatifier), root, payload, vm.getBlockTimestamp()
+            address(adapter), address(subRatifier), root, new GroupCancellation[](0), payload, vm.getBlockTimestamp()
         );
         vm.stopPrank();
 

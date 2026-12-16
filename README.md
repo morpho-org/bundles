@@ -36,7 +36,8 @@ The taker is msg.sender and must authorize the bundle on Midnight and approve it
 
 Maker-side:
 
-- `midnightAdapterBundlesV1Make` — ratify a root for the MidnightAdapter and publish the offer payload to Midnight's Log in the same transaction.
+- `midnightAdapterBundlesV1Make` — cancel prior offer groups, ratify a new root for the MidnightAdapter and publish the offer payload to Midnight's Log atomically.
+  Pass an empty `groupsToCancel` for a first post. When reposting, use fresh group IDs. If any old group's consumption exceeds its `maxConsumed`, the entire repost reverts.
 
 Both the caller and the bundle must be allocators of the adapter's parent vault. No Midnight authorization is needed.
 Supports `MidnightAdapterPriceRatifierV1` and `MidnightAdapterRateRatifierV1`. The adapter must enable the selected sub-ratifier before the offers can be taken.

@@ -17,13 +17,13 @@ import {IMidnightAdapter} from "../../lib/vault-v2/src/adapters/midnight/interfa
 import {
     IMidnightAdapterPriceRatifierV1
 } from "../../lib/vault-v2/src/adapters/midnight/ratifiers/interfaces/IMidnightAdapterPriceRatifierV1.sol";
-import {IMidnightAdapterBundlesV1, OfferFill} from "./interfaces/IMidnightAdapterBundlesV1.sol";
+import {IMidnightAdapterBundlesV1, GroupCancellation, OfferFill} from "./interfaces/IMidnightAdapterBundlesV1.sol";
 
-/// @dev This contract enables Midnight offer creation and batch-takes for a Vault V2 through its MidnightAdapter, including the withdrawal of repaid credit at face value.
+/// @dev This contract enables Midnight offer creation, cancellation and batch-takes for a Vault V2 through its MidnightAdapter, including the withdrawal of repaid credit at face value.
 /// @dev Inherits the token safety requirements of Midnight.
 /// @dev msg.sender must be an allocator of the adapter's parent vault.
 /// @dev This contract must be an allocator of the vault beforehand.
-/// @dev Curators must only grant this bundle allocator rights if every adapter that relies on the vault's allocator list for take() always returns that vault from parentVault(), otherwise the bundle could authorize a caller using another vault's allocator list.
+/// @dev Curators must only grant this bundle allocator rights if every adapter that relies on the vault's allocator list for take() or setConsumed() always returns that vault from parentVault(), otherwise the bundle could authorize a caller using another vault's allocator list.
 /// @dev The adapter must be a MidnightAdapter whose take returns the buyer and seller assets.
 contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
     address public immutable MIDNIGHT;
@@ -36,6 +36,9 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
 
     /// MAKE-SIDE EXTERNAL FUNCTIONS ///
 
+    /// @dev Cancels groupsToCancel for the adapter before activating the new root. Pass an empty array to skip cancellation.
+    /// @dev When reposting, use fresh group IDs and set each old group's maxConsumed in units or assets to guard against additional fills.
+    /// @dev Set maxConsumed to type(uint128).max to disable the limit for that group.
     /// @dev Activates newRoot on the sub-ratifier for the adapter and publishes payload.
     /// @dev Supports MidnightAdapterPriceRatifierV1 and MidnightAdapterRateRatifierV1.
     /// @dev The adapter must enable the sub-ratifier before the offers can be taken.
@@ -44,11 +47,23 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
         address adapter,
         address subRatifier,
         bytes32 newRoot,
+        GroupCancellation[] calldata groupsToCancel,
         bytes memory payload,
         uint256 deadline
     ) external {
         require(block.timestamp <= deadline, DeadlinePassed());
         require(IVaultV2(IMidnightAdapter(adapter).parentVault()).isAllocator(msg.sender), Unauthorized());
+        require(IMidnightAdapter(adapter).midnight() == MIDNIGHT, InconsistentMidnight());
+
+        for (uint256 i; i < groupsToCancel.length; i++) {
+            GroupCancellation calldata cancellation = groupsToCancel[i];
+            require(
+                IMidnight(MIDNIGHT).consumed(adapter, cancellation.group) <= cancellation.maxConsumed,
+                ConsumedAboveMax()
+            );
+            IMidnightAdapter(adapter).setConsumed(cancellation.group, type(uint128).max);
+        }
+
         require(
             IMidnightAdapterPriceRatifierV1(subRatifier).setIsRootRatified(adapter, newRoot, true, address(this))
                 == SET_IS_ROOT_RATIFIED_SUCCESS,
