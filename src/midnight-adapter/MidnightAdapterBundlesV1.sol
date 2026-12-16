@@ -118,7 +118,7 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
         }
 
         require(targetUnits - filledUnits <= maxUnfilledUnits, OutOfOffers());
-        require(filledBuyerAssets * WAD <= maxBuyerPrice * filledUnits, BuyerPriceTooHigh());
+        require(filledBuyerAssets <= UtilsLib.mulDivDown(maxBuyerPrice, filledUnits, WAD), BuyerPriceTooHigh());
     }
 
     /// @dev The average seller price in assets per unit (WAD) must be at least minSellerPrice.
@@ -167,7 +167,7 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
         }
 
         require(targetUnits - filledUnits <= maxUnfilledUnits, OutOfOffers());
-        require(filledSellerAssets * WAD >= minSellerPrice * filledUnits, SellerPriceTooLow());
+        require(filledSellerAssets >= UtilsLib.mulDivUp(minSellerPrice, filledUnits, WAD), SellerPriceTooLow());
     }
 
     /// @dev The vault may pay up to maxUnfilledBuyerAssets less than targetBuyerAssets.
@@ -213,7 +213,7 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
         }
 
         require(targetBuyerAssets - filledBuyerAssets <= maxUnfilledBuyerAssets, OutOfOffers());
-        require(filledBuyerAssets * WAD <= maxBuyerPrice * filledUnits, BuyerPriceTooHigh());
+        require(filledBuyerAssets <= UtilsLib.mulDivDown(maxBuyerPrice, filledUnits, WAD), BuyerPriceTooHigh());
     }
 
     /// @dev The vault may receive up to maxUnfilledSellerAssets less than targetSellerAssets.
@@ -259,7 +259,7 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
         }
 
         require(targetSellerAssets - filledSellerAssets <= maxUnfilledSellerAssets, OutOfOffers());
-        require(filledSellerAssets * WAD >= minSellerPrice * filledUnits, SellerPriceTooLow());
+        require(filledSellerAssets >= UtilsLib.mulDivUp(minSellerPrice, filledUnits, WAD), SellerPriceTooLow());
     }
 
     /// INTERNAL FUNCTIONS ///
