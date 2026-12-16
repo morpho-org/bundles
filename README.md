@@ -58,7 +58,7 @@ Nothing is authorized on Midnight and no token approval is needed: the vault pay
 
 Orders attempt the full target. Set the maximum unfilled amount to zero for fill-or-kill.
 A positive tolerance accepts any shortfall within that limit, including small final takes rejected by the adapter's rate checks.
-`minSellerAssets` and `minUnits` are absolute floors. `maxBuyerPrice` and `minSellerPrice` bound the average assets per filled unit in WAD, including withdrawals at par. The bundle rounds the buyer price up and the seller price down.
+`maxBuyerPrice` and `minSellerPrice` bound the average assets per filled unit in WAD, including withdrawals at par. The bundle rounds the buyer price up and the seller price down.
 Withdrawals count towards the fill. For sell-all orders, the target is the adapter's credit before withdrawals.
 
 Withdrawing credit (only) can be done through the sell functions with a nonzero target and an empty `offerFills` array.

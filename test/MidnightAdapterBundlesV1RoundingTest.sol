@@ -121,7 +121,7 @@ contract MidnightAdapterBundlesV1RoundingTest is MidnightAdapterBundlesV1Setup {
         fills[0].offer = capOffer(sellOffer(bytes32(uint256(51))), false, type(uint128).max);
         fills[0].offer.tick = minTick;
         fills[0].units = type(uint256).max;
-        buyWithAssets(allocator, 50_000e18, 0, fills);
+        buyWithAssets(allocator, 50_000e18, type(uint256).max, fills);
         credit = creditOf(address(adapter));
     }
 
@@ -194,10 +194,10 @@ contract MidnightAdapterBundlesV1RoundingTest is MidnightAdapterBundlesV1Setup {
         );
     }
 
-    function callSellUnits(uint256 target, uint256 minSellerAssets, OfferFill[] memory fills) internal {
+    function callSellUnits(uint256 target, uint256 minSellerPrice, OfferFill[] memory fills) internal {
         vm.prank(allocator);
         bundle.midnightAdapterBundlesV1SellWithUnitsTarget(
-            address(adapter), market, target, 0, minSellerAssets, fills, vm.getBlockTimestamp()
+            address(adapter), market, target, 0, minSellerPrice, fills, vm.getBlockTimestamp()
         );
     }
 
@@ -223,14 +223,14 @@ contract MidnightAdapterBundlesV1RoundingTest is MidnightAdapterBundlesV1Setup {
         if (ttm == 0) {
             // The adapter refuses buys at maturity.
             vm.expectRevert(IMidnightAdapterBundlesV1.OutOfOffers.selector);
-            buyWithAssets(allocator, target, 0, fills);
+            buyWithAssets(allocator, target, type(uint256).max, fills);
             return;
         }
 
         uint256 snapshot = vm.snapshotState();
         uint256 vaultBalanceBefore = loanToken.balanceOf(address(vault));
         vm.recordLogs();
-        buyWithAssets(allocator, target, 0, fills);
+        buyWithAssets(allocator, target, type(uint256).max, fills);
         TakeTotals memory totals = sumTakeEvents();
         uint256 units = creditOf(address(adapter));
 
@@ -240,9 +240,9 @@ contract MidnightAdapterBundlesV1RoundingTest is MidnightAdapterBundlesV1Setup {
         assertBundleHoldsNothing();
 
         vm.revertToState(snapshot);
-        vm.expectRevert(IMidnightAdapterBundlesV1.UnitsTooLow.selector);
-        buyWithAssets(allocator, target, units + 1, fills);
-        buyWithAssets(allocator, target, units, fills);
+        vm.expectRevert(IMidnightAdapterBundlesV1.BuyerPriceTooHigh.selector);
+        buyWithAssets(allocator, target, target.mulDivUp(WAD, units) - 1, fills);
+        buyWithAssets(allocator, target, target.mulDivUp(WAD, units), fills);
     }
 
     /// @dev On one uncapped offer, the bundle takes the largest units whose cost is at most the target.
@@ -255,7 +255,7 @@ contract MidnightAdapterBundlesV1RoundingTest is MidnightAdapterBundlesV1Setup {
         target = bound(target, 1, MAX_TARGET);
         OfferFill[] memory fills = sellFills(tick, false, 1, 0);
 
-        buyWithAssets(allocator, target, 0, single(fills[1]));
+        buyWithAssets(allocator, target, type(uint256).max, single(fills[1]));
         uint256 units = creditOf(address(adapter));
 
         assertEq(buyerAssetsOf(fills[1].offer, units), target, "cost of the units taken is the target");
@@ -393,9 +393,9 @@ contract MidnightAdapterBundlesV1RoundingTest is MidnightAdapterBundlesV1Setup {
         assertBundleHoldsNothing();
 
         vm.revertToState(snapshot);
-        vm.expectRevert(IMidnightAdapterBundlesV1.SellerAssetsTooLow.selector);
-        callSellUnits(target, received + 1, fills);
-        callSellUnits(target, received, fills);
+        vm.expectRevert(IMidnightAdapterBundlesV1.SellerPriceTooLow.selector);
+        callSellUnits(target, received.mulDivDown(WAD, target) + 1, fills);
+        callSellUnits(target, received.mulDivDown(WAD, target), fills);
     }
 
     /// BOUNDARIES ///
@@ -410,7 +410,7 @@ contract MidnightAdapterBundlesV1RoundingTest is MidnightAdapterBundlesV1Setup {
 
     function testOneWeiTargets() public {
         uint256 balance = loanToken.balanceOf(address(vault));
-        buyWithAssets(allocator, 1, 0, defaultSellFills());
+        buyWithAssets(allocator, 1, type(uint256).max, defaultSellFills());
         assertEq(balance - loanToken.balanceOf(address(vault)), 1, "buy with assets: 1 wei spent");
 
         uint256 credit = creditOf(address(adapter));
@@ -448,12 +448,12 @@ contract MidnightAdapterBundlesV1RoundingTest is MidnightAdapterBundlesV1Setup {
         uint256 fullCost = buyerAssetsOf(fills[0].offer, OFFER_UNITS);
         vm.revertToState(snapshot);
         vm.recordLogs();
-        buyWithAssets(allocator, fullCost, 0, fills);
+        buyWithAssets(allocator, fullCost, type(uint256).max, fills);
         assertEq(sumTakeEvents().count, 1, "buy assets: one take");
         assertEq(midnight.consumed(borrower, fills[0].offer.group), OFFER_UNITS, "buy assets: first offer full");
         vm.revertToState(snapshot);
         vm.recordLogs();
-        buyWithAssets(allocator, fullCost + 1, 0, fills);
+        buyWithAssets(allocator, fullCost + 1, type(uint256).max, fills);
         assertEq(sumTakeEvents().count, 2, "buy assets: spills into the second offer");
 
         // Sells: exactly the first buy offer, then one more.
@@ -485,12 +485,12 @@ contract MidnightAdapterBundlesV1RoundingTest is MidnightAdapterBundlesV1Setup {
         uint256 balance = loanToken.balanceOf(address(vault));
 
         vm.recordLogs();
-        buyWithAssets(allocator, 0, 0, defaultSellFills());
+        buyWithAssets(allocator, 0, type(uint256).max, defaultSellFills());
         callBuyUnits(0, 0, defaultSellFills());
         callSellAssets(0, 0, defaultBuyFills());
         callSellUnits(0, 0, defaultBuyFills());
         // Empty offerFills with a zero target succeed too.
-        buyWithAssets(allocator, 0, 0, new OfferFill[](0));
+        buyWithAssets(allocator, 0, type(uint256).max, new OfferFill[](0));
         callSellUnits(0, 0, new OfferFill[](0));
 
         assertEq(sumTakeEvents().count, 0, "no take");
@@ -502,7 +502,7 @@ contract MidnightAdapterBundlesV1RoundingTest is MidnightAdapterBundlesV1Setup {
         preBuy();
         OfferFill[] memory empty = new OfferFill[](0);
         vm.expectRevert(IMidnightAdapterBundlesV1.OutOfOffers.selector);
-        buyWithAssets(allocator, 1, 0, empty);
+        buyWithAssets(allocator, 1, type(uint256).max, empty);
         vm.expectRevert(IMidnightAdapterBundlesV1.OutOfOffers.selector);
         callBuyUnits(1, type(uint256).max, empty);
         vm.expectRevert(IMidnightAdapterBundlesV1.OutOfOffers.selector);
@@ -519,13 +519,13 @@ contract MidnightAdapterBundlesV1RoundingTest is MidnightAdapterBundlesV1Setup {
         buys[0].units = 0;
 
         vm.expectRevert(IMidnightAdapterBundlesV1.OutOfOffers.selector);
-        buyWithAssets(allocator, 1e18, 0, single(sells[0]));
+        buyWithAssets(allocator, 1e18, type(uint256).max, single(sells[0]));
         vm.expectRevert(IMidnightAdapterBundlesV1.OutOfOffers.selector);
         callSellUnits(1e18, 0, single(buys[0]));
 
         // With a second offer, the whole order comes from it.
         vm.recordLogs();
-        buyWithAssets(allocator, 1e18, 0, sells);
+        buyWithAssets(allocator, 1e18, type(uint256).max, sells);
         assertEq(sumTakeEvents().count, 1, "one take");
         assertEq(midnight.consumed(borrower, sells[0].offer.group), 0, "nothing from the first offer");
     }
@@ -533,14 +533,14 @@ contract MidnightAdapterBundlesV1RoundingTest is MidnightAdapterBundlesV1Setup {
     function testLastSecondAndAtMaturity() public {
         vm.warp(market.maturity - 1);
         uint256 balance = loanToken.balanceOf(address(vault));
-        buyWithAssets(allocator, 1e18, 0, defaultSellFills());
+        buyWithAssets(allocator, 1e18, type(uint256).max, defaultSellFills());
         assertEq(balance - loanToken.balanceOf(address(vault)), 1e18, "buy in the last second");
         callSellAssets(0.5e18, 0, defaultBuyFills());
 
         vm.warp(market.maturity);
         // At maturity the adapter refuses buys, and sales below face value break its sale rule.
         vm.expectRevert(IMidnightAdapterBundlesV1.OutOfOffers.selector);
-        buyWithAssets(allocator, 1e18, 0, defaultSellFills());
+        buyWithAssets(allocator, 1e18, type(uint256).max, defaultSellFills());
         vm.expectRevert(IMidnightAdapterBundlesV1.OutOfOffers.selector);
         callSellUnits(0.1e18, 0, defaultBuyFills());
     }

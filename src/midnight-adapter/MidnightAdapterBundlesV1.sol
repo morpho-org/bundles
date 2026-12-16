@@ -124,7 +124,7 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
         );
     }
 
-    /// @dev The vault will receive at least minSellerAssets.
+    /// @dev The average seller price in assets per unit (WAD, rounded down) must be at least minSellerPrice.
     /// @dev If the adapter has credit, as much credit as possible is withdrawn to the vault before the take loop.
     /// @dev targetUnits = type(uint256).max targets the adapter's credit before withdrawing and taking offers.
     /// @dev Up to maxUnfilledUnits may remain after withdrawals and sales, including when selling all credit.
@@ -133,7 +133,7 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
         Market memory market,
         uint256 targetUnits,
         uint256 maxUnfilledUnits,
-        uint256 minSellerAssets,
+        uint256 minSellerPrice,
         OfferFill[] memory offerFills,
         uint256 deadline
     ) external {
@@ -170,17 +170,20 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
         }
 
         require(targetUnits - filledUnits <= maxUnfilledUnits, OutOfOffers());
-        require(filledSellerAssets >= minSellerAssets, SellerAssetsTooLow());
+        require(
+            filledUnits == 0 || UtilsLib.mulDivDown(filledSellerAssets, WAD, filledUnits) >= minSellerPrice,
+            SellerPriceTooLow()
+        );
     }
 
     /// @dev The vault may pay up to maxUnfilledBuyerAssets less than targetBuyerAssets.
-    /// @dev The adapter will buy at least minUnits.
+    /// @dev The average buyer price in assets per unit (WAD, rounded up) must be at most maxBuyerPrice.
     function midnightAdapterBundlesV1BuyWithAssetsTarget(
         address adapter,
         Market memory market,
         uint256 targetBuyerAssets,
         uint256 maxUnfilledBuyerAssets,
-        uint256 minUnits,
+        uint256 maxBuyerPrice,
         OfferFill[] memory offerFills,
         bytes[] calldata takerCallbackData,
         uint256 maxContinuousFee,
@@ -216,7 +219,10 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
         }
 
         require(targetBuyerAssets - filledBuyerAssets <= maxUnfilledBuyerAssets, OutOfOffers());
-        require(filledUnits >= minUnits, UnitsTooLow());
+        require(
+            filledUnits == 0 || UtilsLib.mulDivUp(filledBuyerAssets, WAD, filledUnits) <= maxBuyerPrice,
+            BuyerPriceTooHigh()
+        );
     }
 
     /// @dev The vault may receive up to maxUnfilledSellerAssets less than targetSellerAssets.

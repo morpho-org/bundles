@@ -148,7 +148,7 @@ contract MidnightAdapterBundlesV1DifferentialTest is MidnightAdapterBundlesV1Set
 
         vm.revertToState(snapshot);
         vm.recordLogs();
-        buyWithAssets(allocator, target, 0, offerFills);
+        buyWithAssets(allocator, target, type(uint256).max, offerFills);
         assertSameTakes(v2, recordedTakes());
     }
 

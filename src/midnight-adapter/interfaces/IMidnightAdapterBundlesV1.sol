@@ -24,10 +24,8 @@ interface IMidnightAdapterBundlesV1 {
     error InconsistentSide();
     error InvalidRatifierResponse();
     error OutOfOffers();
-    error SellerAssetsTooLow();
     error Unauthorized();
     error SellerPriceTooLow();
-    error UnitsTooLow();
 
     /// STORAGE GETTERS ///
     function MIDNIGHT() external view returns (address);
@@ -59,7 +57,7 @@ interface IMidnightAdapterBundlesV1 {
         Market memory market,
         uint256 targetUnits,
         uint256 maxUnfilledUnits,
-        uint256 minSellerAssets,
+        uint256 minSellerPrice,
         OfferFill[] memory offerFills,
         uint256 deadline
     ) external;
@@ -69,7 +67,7 @@ interface IMidnightAdapterBundlesV1 {
         Market memory market,
         uint256 targetBuyerAssets,
         uint256 maxUnfilledBuyerAssets,
-        uint256 minUnits,
+        uint256 maxBuyerPrice,
         OfferFill[] memory offerFills,
         bytes[] calldata takerCallbackData,
         uint256 maxContinuousFee,
