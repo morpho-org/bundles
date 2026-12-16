@@ -160,7 +160,20 @@ contract VaultExitBundlesV1IntegrationTest is TokenTest {
         vm.prank(allocator);
         vaultV2.allocate(adapter, abi.encode(marketParams), VAULT_ASSETS - idleAssets);
 
-        _forceWithdrawVaultV2();
+        Permit memory noSharesPermit;
+        vm.startPrank(user);
+        vaultV2.approve(address(bundles), vaultV2.balanceOf(user));
+        bundles.vaultExitBundlesV1ForceWithdrawVaultV2({
+            vault: address(vaultV2),
+            adapter: adapter,
+            exitAssets: EXIT_ASSETS,
+            minSharePriceE27: 0,
+            sharesPermit: noSharesPermit,
+            referralFeePct: 0,
+            referralFeeRecipient: address(0),
+            deadline: block.timestamp
+        });
+        vm.stopPrank();
     }
 
     /// @dev Exhaust the liquidity market before force deallocating from the other market.
@@ -183,10 +196,6 @@ contract VaultExitBundlesV1IntegrationTest is TokenTest {
         vaultV2.setLiquidityAdapterAndData(adapter, abi.encode(liquidityMarket));
         vm.stopPrank();
 
-        _forceWithdrawVaultV2();
-    }
-
-    function _forceWithdrawVaultV2() internal {
         Permit memory noSharesPermit;
         vm.startPrank(user);
         vaultV2.approve(address(bundles), vaultV2.balanceOf(user));
