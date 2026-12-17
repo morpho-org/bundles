@@ -105,7 +105,6 @@ contract MidnightAdapterBundlesV1IntegrationTest is TokenTest {
 
         vm.startPrank(borrower);
         midnight.setIsAuthorized(address(priceRatifier), true, borrower);
-        priceRatifier.setIsRootRatified(borrower, HashLib.hashPriceRatifierV1Offer(_borrowOffer(), address(0)), true);
         deal(address(collateralToken), borrower, 2 * UNITS);
         safeApprove(collateralToken, address(midnight), 2 * UNITS);
         midnight.supplyCollateral(market, 0, 2 * UNITS, borrower);
@@ -113,7 +112,6 @@ contract MidnightAdapterBundlesV1IntegrationTest is TokenTest {
 
         vm.startPrank(lender);
         midnight.setIsAuthorized(address(priceRatifier), true, lender);
-        priceRatifier.setIsRootRatified(lender, HashLib.hashPriceRatifierV1Offer(_lendOffer(), address(0)), true);
         deal(address(loanToken), lender, UNITS);
         safeApprove(loanToken, address(midnight), UNITS);
         vm.stopPrank();
@@ -240,8 +238,10 @@ contract MidnightAdapterBundlesV1IntegrationTest is TokenTest {
         offer.continuousFeeCap = type(uint256).max;
     }
 
-    function _fills(Offer memory offer) internal pure returns (OfferFill[] memory offerFills) {
+    function _fills(Offer memory offer) internal returns (OfferFill[] memory offerFills) {
         bytes32 root = HashLib.hashPriceRatifierV1Offer(offer, address(0));
+        vm.prank(offer.maker);
+        priceRatifier.setIsRootRatified(offer.maker, root, true);
         offerFills = new OfferFill[](1);
         offerFills[0] = OfferFill({offer: offer, ratifierData: _proof(root), units: UNITS});
     }
