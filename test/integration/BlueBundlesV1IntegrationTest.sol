@@ -176,14 +176,35 @@ contract BlueBundlesV1IntegrationTest is TokenTest {
         });
     }
 
-    /// @dev The only test of this file that sends native tokens: it is there to test the wrapping path.
-    function testSupplyNative() public {
+    /// @dev Wrap ETH on supply, then repay the full debt with 1 ETH extra to exercise the native refund.
+    function testSupplyNativeRefund() public {
         vm.deal(user, ASSETS);
         vm.prank(user);
         bundles.blueBundlesV1Supply{value: ASSETS}({
             marketParams: nativeLoanMarketParams,
             assets: ASSETS,
             loanTokenPermit: TokenPermit({kind: PermitKind.None, data: ""}),
+            referralFeePct: 0,
+            referralFeeRecipient: address(0),
+            deadline: block.timestamp
+        });
+
+        marketParams = nativeLoanMarketParams;
+        testSupplyCollateralAndBorrow();
+
+        SignedAuthorization memory noSignedAuthorization;
+        uint256 maxRepayAssets = ASSETS + 1 ether;
+        vm.deal(user, maxRepayAssets);
+        vm.prank(user);
+        bundles.blueBundlesV1RepayAndWithdrawCollateral{value: maxRepayAssets}({
+            marketParams: nativeLoanMarketParams,
+            repayAssets: 0,
+            repayShares: type(uint256).max,
+            maxRepayAssets: maxRepayAssets,
+            collateralAssets: COLLATERAL,
+            maxLtv: 0.8e18,
+            loanTokenPermit: TokenPermit({kind: PermitKind.None, data: ""}),
+            signedAuthorization: noSignedAuthorization,
             referralFeePct: 0,
             referralFeeRecipient: address(0),
             deadline: block.timestamp
