@@ -1,0 +1,3 @@
+test/** linguist-generated
+test/helpers/** -linguist-generated
+test/integration/** -linguist-generated

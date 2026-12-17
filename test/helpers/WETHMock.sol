@@ -8,6 +8,10 @@ import {ERC20} from "../../lib/midnight/test/erc20s/ERC20.sol";
 contract WETHMock is ERC20 {
     constructor() ERC20("Wrapped Ether", "WETH") {}
 
+    function decimals() external pure returns (uint8) {
+        return 18;
+    }
+
     function deposit() external payable {
         balanceOf[msg.sender] += msg.value;
     }
