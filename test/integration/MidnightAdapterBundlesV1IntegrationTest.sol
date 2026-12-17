@@ -121,7 +121,7 @@ contract MidnightAdapterBundlesV1IntegrationTest is TokenTest {
         Offer memory offer = _lendOffer();
         offer.maker = address(adapter);
         offer.callback = address(adapter);
-        offer.callbackData = _idleFunding();
+        offer.callbackData = abi.encode(address(0), bytes(""), address(0));
         offer.ratifier = address(adapter);
         bytes32 root = HashLib.hashPriceRatifierV1Offer(offer, address(0));
         bytes memory ratifierData = abi.encode(subRatifier, _proof(root));
@@ -147,7 +147,7 @@ contract MidnightAdapterBundlesV1IntegrationTest is TokenTest {
     function testBuyWithUnitsTarget() public {
         OfferFill[] memory offerFills = _fills(_borrowOffer());
         bytes[] memory takerCallbackData = new bytes[](1);
-        takerCallbackData[0] = _idleFunding();
+        takerCallbackData[0] = abi.encode(address(0), bytes(""), address(0));
         vm.prank(allocator);
         bundles.midnightAdapterBundlesV1BuyWithUnitsTarget({
             adapter: address(adapter),
@@ -165,7 +165,7 @@ contract MidnightAdapterBundlesV1IntegrationTest is TokenTest {
     function testBuyWithAssetsTarget() public {
         OfferFill[] memory offerFills = _fills(_borrowOffer());
         bytes[] memory takerCallbackData = new bytes[](1);
-        takerCallbackData[0] = _idleFunding();
+        takerCallbackData[0] = abi.encode(address(0), bytes(""), address(0));
         vm.prank(allocator);
         bundles.midnightAdapterBundlesV1BuyWithAssetsTarget({
             adapter: address(adapter),
@@ -248,10 +248,6 @@ contract MidnightAdapterBundlesV1IntegrationTest is TokenTest {
 
     function _proof(bytes32 root) internal pure returns (bytes memory) {
         return abi.encode(root, uint256(0), new bytes32[](0), address(0));
-    }
-
-    function _idleFunding() internal pure returns (bytes memory) {
-        return abi.encode(address(0), bytes(""), address(0));
     }
 
     function _submitAndSet(bytes memory data) internal {
