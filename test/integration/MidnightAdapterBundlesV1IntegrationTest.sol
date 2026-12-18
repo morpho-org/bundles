@@ -218,6 +218,7 @@ contract MidnightAdapterBundlesV1IntegrationTest is TokenTest {
         offer.maker = lender;
         offer.start = block.timestamp;
         offer.expiry = block.timestamp + 1 days;
+        // About 0.996 assets per unit. Selling above the purchase price covers rounding in the adapter's amortized value.
         offer.tick = 4500;
         offer.group = keccak256("lend");
         offer.ratifier = address(priceRatifier);
@@ -230,7 +231,7 @@ contract MidnightAdapterBundlesV1IntegrationTest is TokenTest {
         offer.maker = borrower;
         offer.start = block.timestamp;
         offer.expiry = block.timestamp + 1 days;
-        offer.tick = 4400;
+        offer.tick = 4400; // About 0.994 assets per unit.
         offer.group = keccak256("borrow");
         offer.receiverIfMakerIsSeller = borrower;
         offer.ratifier = address(priceRatifier);
