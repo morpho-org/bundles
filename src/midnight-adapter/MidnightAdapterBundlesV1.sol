@@ -42,6 +42,7 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
     /// @dev Activates newRoot on the sub-ratifier for the adapter and publishes payload.
     /// @dev Supports MidnightAdapterPriceRatifierV1 and MidnightAdapterRateRatifierV1.
     /// @dev The adapter must enable the sub-ratifier before the offers can be taken.
+    /// @dev This bundle does not check that newRoot corresponds to the offers described by payload.
     /// @dev The payload posted to LOG is not validated against any on-chain state or bundle inputs.
     function midnightAdapterBundlesV1Make(
         address adapter,
