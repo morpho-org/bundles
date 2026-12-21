@@ -34,10 +34,7 @@ The taker is msg.sender and must authorize the bundle on Midnight and approve it
 
 ### [MidnightAdapterBundlesV1](src/midnight-adapter/MidnightAdapterBundlesV1.sol)
 
-Before granting the bundle allocator rights on a vault, curators must verify that every adapter using the vault's allocator list for `take()` or `setConsumed()` always returns that same vault from `parentVault()`.
-This includes adapters the curator does not intend to use through the bundle.
-Repeat this check when adding or upgrading adapters while the grant remains active.
-Otherwise, the bundle could authorize a trade or cancellation using another vault's allocator list.
+If you use custom adapters, each adapter that checks the vault's allocator list for `take()` or `setConsumed()` must return that vault from `parentVault()`, even if you never intend to use it through the bundle.
 
 Maker-side:
 
