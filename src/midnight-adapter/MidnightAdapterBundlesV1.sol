@@ -257,8 +257,8 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
 
         uint256 targetFilledSellerAssets = targetSellerAssets;
 
-        uint256 withdrawUnits =
-            min(targetFilledSellerAssets, credit(market, id, adapter), IMidnight(MIDNIGHT).withdrawable(id));
+        uint256 initialCredit = credit(market, id, adapter);
+        uint256 withdrawUnits = min(targetFilledSellerAssets, initialCredit, IMidnight(MIDNIGHT).withdrawable(id));
         if (withdrawUnits > 0) IVaultV2(vault).deallocate(adapter, abi.encode(market), withdrawUnits);
         uint256 filledUnits = withdrawUnits;
         uint256 filledSellerAssets = withdrawUnits;
@@ -266,11 +266,12 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
             OfferFill memory fill = offerFills[i];
             require(fill.offer.buy, InconsistentSide());
             require(IdLib.toId(fill.offer.market) == id, InconsistentMarket());
+            if (filledUnits >= initialCredit) break;
             uint256 unitsToTake = min(
                 TakeAmountsLib.sellerAssetsToUnits(
                     MIDNIGHT, id, fill.offer, targetFilledSellerAssets - filledSellerAssets
                 ),
-                fill.units,
+                UtilsLib.min(fill.units, initialCredit - filledUnits),
                 ConsumableUnitsLib.consumableUnits(MIDNIGHT, id, fill.offer),
                 fill.offer.reduceOnly ? debt(id, fill.offer.maker) : type(uint256).max,
                 TakeAmountsLib.buyerAssetsToUnits(MIDNIGHT, id, fill.offer, buyerAssetsBound(id, fill.offer))

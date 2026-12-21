@@ -1193,6 +1193,26 @@ contract MidnightAdapterBundlesV1Test is MidnightAdapterBundlesV1Setup {
         assertBundleHoldsNothing();
     }
 
+    function testSellWithAssetsTargetCapsLastFillAtRemainingCredit() public {
+        buyWithAssets(allocator, 15_000e18, type(uint128).max, twoSellFills(10_000e18));
+        relaxSaleGuardrails();
+        repayFromBorrower(4_000e18);
+        uint256 creditBefore = creditOf(address(adapter));
+        uint256 vaultBalanceBefore = loanToken.balanceOf(address(vault));
+
+        vm.recordLogs();
+        vm.prank(allocator);
+        bundle.midnightAdapterBundlesV1SellWithAssetsTarget(
+            address(adapter), market, creditBefore, 1_000e18, 0, twoBuyFills(10_000e18), vm.getBlockTimestamp()
+        );
+        TakeTotals memory totals = sumTakeEvents();
+
+        assertEq(totals.units, creditBefore - 4_000e18, "sold all credit left after withdrawal");
+        assertEq(creditOf(address(adapter)), 0, "no unsold credit");
+        assertEq(loanToken.balanceOf(address(vault)) - vaultBalanceBefore, 4_000e18 + totals.sellerAssets);
+        assertBundleHoldsNothing();
+    }
+
     /// @dev When the repaid credit covers the target, no offer is taken, even if offers are given.
     function testSellWithdrawableAboveTargetTakesNoOffer() public {
         buyWithAssets(allocator, 15_000e18, type(uint128).max, twoSellFills(10_000e18));
