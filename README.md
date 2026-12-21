@@ -34,7 +34,7 @@ The taker is msg.sender and must authorize the bundle on Midnight and approve it
 
 ### [MidnightAdapterBundlesV1](src/midnight-adapter/MidnightAdapterBundlesV1.sol)
 
-If you use custom adapters, each adapter that checks the vault's allocator list for `take()` or `setConsumed()` must return that vault from `parentVault()`, even if you never intend to use it through the bundle.
+If a vault that has the bundle as an allocator also has custom adapters, each one that checks the vault's allocator list for `take()` or `setConsumed()` must return that vault from `parentVault()`, even if that adapter is never used through the bundle.
 
 Maker-side:
 
