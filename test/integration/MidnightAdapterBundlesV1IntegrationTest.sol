@@ -132,7 +132,7 @@ contract MidnightAdapterBundlesV1IntegrationTest is TokenTest {
 
         vm.startPrank(allocator);
         adapter.setIsSubRatifier(subRatifier, true);
-        bundles.midnightAdapterBundlesV1Make({
+        bundles.midnightAdapterBundlesV1CancelAndMake({
             adapter: address(adapter),
             subRatifier: subRatifier,
             newRoot: root,

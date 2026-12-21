@@ -38,7 +38,7 @@ interface IMidnightAdapterBundlesV1 {
     function LOG() external view returns (address);
 
     /// FUNCTIONS ///
-    function midnightAdapterBundlesV1Make(
+    function midnightAdapterBundlesV1CancelAndMake(
         address adapter,
         address subRatifier,
         bytes32 newRoot,

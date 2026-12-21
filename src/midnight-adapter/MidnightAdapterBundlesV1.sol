@@ -36,14 +36,19 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
 
     /// MAKE-SIDE EXTERNAL FUNCTIONS ///
 
-    /// @dev Cancels groupsToCancel for the adapter before activating the new root. Pass an empty array to skip cancellation.
-    /// @dev When reposting, use fresh group IDs and set each old group's maxConsumed in units or assets to guard against additional fills.
-    /// @dev Set maxConsumed to type(uint128).max to disable the limit for that group.
-    /// @dev Activates newRoot on the sub-ratifier for the adapter and publishes payload.
-    /// @dev Supports MidnightAdapterPriceRatifierV1 and MidnightAdapterRateRatifierV1.
+    /// @dev First checks consumption limits and cancels the groups in groupsToCancel for the adapter. Pass an empty array to skip cancellation.
+    /// @dev Use consumption limits to avoid reposting oversized offers if additional fills occur before cancellation.
+    /// @dev Each group's maxConsumed is the maximum acceptable Midnight consumption before cancellation, in the group's units or assets.
+    /// @dev Set a group's maxConsumed to type(uint128).max to disable the limit for that group.
+    /// @dev If newRoot is non-zero, activates newRoot on the sub-ratifier for the adapter and publishes payload. Supports MidnightAdapterPriceRatifierV1 and MidnightAdapterRateRatifierV1; the root setter must return SET_IS_ROOT_RATIFIED_SUCCESS.
+    /// @dev If newRoot is zero, subRatifier and payload are ignored and ratifications are unchanged.
     /// @dev The adapter must enable the sub-ratifier before the offers can be taken.
-    /// @dev The payload posted to LOG is not validated against any on-chain state or bundle inputs.
-    function midnightAdapterBundlesV1Make(
+    /// @dev The new root may contain offers for multiple markets.
+    /// @dev This bundle notably does not check that:
+    /// - newRoot corresponds to the offers described by payload. The payload posted to LOG is not validated against any on-chain state or bundle inputs.
+    /// - Prior offers are cancelled when reposting. Include their group IDs in groupsToCancel and use fresh group IDs for the new offers, otherwise both old and new offers remain takeable.
+    /// - Previously ratified roots are unratified. Cancelling a group only blocks the offers of that group, and cancelled groups cannot be reused.
+    function midnightAdapterBundlesV1CancelAndMake(
         address adapter,
         address subRatifier,
         bytes32 newRoot,
@@ -64,13 +69,15 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
             IMidnightAdapter(adapter).setConsumed(cancellation.group, type(uint128).max);
         }
 
-        require(
-            IMidnightAdapterPriceRatifierV1(subRatifier).setIsRootRatified(adapter, newRoot, true, address(this))
-                == SET_IS_ROOT_RATIFIED_SUCCESS,
-            InvalidRatifierResponse()
-        );
+        if (newRoot != bytes32(0)) {
+            require(
+                IMidnightAdapterPriceRatifierV1(subRatifier).setIsRootRatified(adapter, newRoot, true, address(this))
+                    == SET_IS_ROOT_RATIFIED_SUCCESS,
+                InvalidRatifierResponse()
+            );
 
-        log(payload);
+            log(payload);
+        }
     }
 
     /// TAKE-SIDE EXTERNAL FUNCTIONS ///
