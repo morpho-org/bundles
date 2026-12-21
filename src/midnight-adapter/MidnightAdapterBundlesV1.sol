@@ -266,12 +266,12 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
             OfferFill memory fill = offerFills[i];
             require(fill.offer.buy, InconsistentSide());
             require(IdLib.toId(fill.offer.market) == id, InconsistentMarket());
-            if (filledUnits >= initialCredit) break;
             uint256 unitsToTake = min(
                 TakeAmountsLib.sellerAssetsToUnits(
                     MIDNIGHT, id, fill.offer, targetFilledSellerAssets - filledSellerAssets
                 ),
-                UtilsLib.min(fill.units, initialCredit - filledUnits),
+                fill.units,
+                initialCredit - filledUnits,
                 ConsumableUnitsLib.consumableUnits(MIDNIGHT, id, fill.offer),
                 fill.offer.reduceOnly ? debt(id, fill.offer.maker) : type(uint256).max,
                 TakeAmountsLib.buyerAssetsToUnits(MIDNIGHT, id, fill.offer, buyerAssetsBound(id, fill.offer))
@@ -338,5 +338,10 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
     /// @dev Returns min(x, y, z, w, v).
     function min(uint256 x, uint256 y, uint256 z, uint256 w, uint256 v) internal pure returns (uint256) {
         return UtilsLib.min(min(x, y, z), UtilsLib.min(w, v));
+    }
+
+    /// @dev Returns min(x, y, z, w, v, u).
+    function min(uint256 x, uint256 y, uint256 z, uint256 w, uint256 v, uint256 u) internal pure returns (uint256) {
+        return UtilsLib.min(min(x, y, z), min(w, v, u));
     }
 }
