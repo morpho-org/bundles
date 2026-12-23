@@ -233,6 +233,7 @@ contract MidnightBundlesV2 is IMidnightBundlesV2 {
 
     /// @dev The receiver will receive at least minSellerAssets.
     /// @dev If msg.sender has credit, as much credit as possible is withdrawn before the take loop.
+    /// @dev During a Midnight callback, this withdrawal can revert if it exceeds Midnight's loan token balance.
     /// @dev targetUnits = type(uint256).max targets msg.sender's credit before withdrawing and taking offers.
     /// @dev Total loan assets received by the receiver is filledSellerAssets - filledSellerAssets * referralFeePct / WAD.
     /// @dev msg.sender will pay collateralSupplies[0].assets of the first token of collateralSupplies, etc.
@@ -384,6 +385,7 @@ contract MidnightBundlesV2 is IMidnightBundlesV2 {
 
     /// @dev Total loan assets received by the receiver is targetSellerAssets.
     /// @dev If msg.sender has credit, as much credit as possible is withdrawn before the take loop.
+    /// @dev During a Midnight callback, this withdrawal can revert if it exceeds Midnight's loan token balance.
     /// @dev msg.sender will lose at most maxUnits.
     /// @dev The referral fee changes the amount that must be filled, which can change the average taking price.
     /// @dev msg.sender will pay collateralSupplies[0].assets of the first token of collateralSupplies, etc.
