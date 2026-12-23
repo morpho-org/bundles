@@ -34,6 +34,8 @@ The taker is msg.sender and must authorize the bundle on Midnight and approve it
 
 ### [MidnightAdapterBundlesV1](src/midnight-adapter/MidnightAdapterBundlesV1.sol)
 
+If a vault that has the bundle as an allocator also has custom adapters, each one that checks the vault's allocator list for `take()` or `setConsumed()` must return that vault from `parentVault()`, even if that adapter is never used through the bundle.
+
 Maker-side:
 
 - `midnightAdapterBundlesV1Make` — post or replace the MidnightAdapter's offers in a single transaction.
@@ -52,8 +54,6 @@ Offers whose take reverts are skipped.
 - `midnightAdapterBundlesV1SellWithUnitsTarget` — sell a target number of units (or all of the adapter's credit in the market), filling it first by withdrawing credit and then across offers.
 - `midnightAdapterBundlesV1SellWithAssetsTarget` — sell credit for a target loan-asset amount, filling it first by withdrawing credit and then across offers.
 
-Before granting the bundle allocator rights, curators must ensure that every adapter using the vault's allocator list for `take()` always returns that vault from `parentVault()`.
-Otherwise, the bundle could authorize a caller using another vault's allocator list.
 Both the caller and the bundle must be allocators of the vault.
 Nothing is authorized on Midnight and no token approval is needed: the vault pays and receives through the adapter.
 
