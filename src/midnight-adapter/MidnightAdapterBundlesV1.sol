@@ -24,7 +24,7 @@ import {IMidnightAdapterBundlesV1, GroupCancellation, OfferFill} from "./interfa
 /// @dev msg.sender must be an allocator of the adapter's parent vault.
 /// @dev This contract must be an allocator of the vault beforehand.
 /// @dev Curators must only grant this bundle allocator rights if every adapter that relies on the vault's allocator list for take() or setConsumed() always returns that vault from parentVault(), otherwise the bundle could authorize a caller using another vault's allocator list.
-/// @dev adapter must be a MidnightAdapter whose take() returns the buyer and seller assets.
+/// @dev adapter must be a MidnightAdapter.
 contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
     address public immutable MIDNIGHT;
     address public immutable LOG;
