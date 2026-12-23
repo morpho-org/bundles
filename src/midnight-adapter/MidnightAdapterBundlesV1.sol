@@ -44,6 +44,7 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
     /// @dev Supports MidnightAdapterPriceRatifierV1 and MidnightAdapterRateRatifierV1.
     /// @dev The adapter must enable the sub-ratifier before the offers can be taken.
     /// @dev This bundle notably does not check that:
+    /// - Offers in newRoot or payload match the selected sub-ratifier and the adapter's constraints.
     /// - newRoot corresponds to the offers described by payload. The payload posted to LOG is not validated against any on-chain state or bundle inputs.
     /// - Prior offers are cancelled when reposting. Include their group IDs in groupsToCancel and use fresh group IDs for the new offers, otherwise both old and new offers remain takeable.
     function midnightAdapterBundlesV1Make(
