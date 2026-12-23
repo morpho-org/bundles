@@ -41,14 +41,15 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
     /// @dev Use consumption limits to avoid reposting oversized offers if additional fills occur before cancellation.
     /// @dev Each group's maxConsumed is the maximum acceptable Midnight consumption before cancellation, in the group's units or assets.
     /// @dev Set a group's maxConsumed to type(uint128).max to disable the limit for that group.
-    /// @dev Activates newRoot on the sub-ratifier for the adapter and publishes payload.
+    /// @dev If newRoot is non-zero, activates newRoot on the sub-ratifier for the adapter and publishes payload.
+    /// @dev If newRoot is zero, subRatifier and payload are ignored and ratifications are unchanged.
     /// @dev Supports MidnightAdapterPriceRatifierV1 and MidnightAdapterRateRatifierV1.
     /// @dev The adapter must enable the sub-ratifier before the offers can be taken.
     /// @dev This bundle notably does not check that:
     /// - Offers in newRoot or payload match the selected sub-ratifier and the adapter's constraints.
     /// - newRoot corresponds to the offers described by payload. The payload posted to LOG is not validated against any on-chain state or bundle inputs.
     /// - Prior offers are cancelled when reposting. Include their group IDs in groupsToCancel and use fresh group IDs for the new offers, otherwise both old and new offers remain takeable.
-    function midnightAdapterBundlesV1Make(
+    function midnightAdapterBundlesV1CancelAndMake(
         address adapter,
         address subRatifier,
         bytes32 newRoot,
@@ -69,13 +70,15 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
             IMidnightAdapter(adapter).setConsumed(cancellation.group, type(uint128).max);
         }
 
-        require(
-            IMidnightAdapterPriceRatifierV1(subRatifier).setIsRootRatified(adapter, newRoot, true, address(this))
-                == SET_IS_ROOT_RATIFIED_SUCCESS,
-            InvalidRatifierResponse()
-        );
+        if (newRoot != bytes32(0)) {
+            require(
+                IMidnightAdapterPriceRatifierV1(subRatifier).setIsRootRatified(adapter, newRoot, true, address(this))
+                    == SET_IS_ROOT_RATIFIED_SUCCESS,
+                InvalidRatifierResponse()
+            );
 
-        log(payload);
+            log(payload);
+        }
     }
 
     /// TAKE-SIDE EXTERNAL FUNCTIONS ///

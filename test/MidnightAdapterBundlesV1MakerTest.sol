@@ -32,7 +32,7 @@ contract MidnightAdapterBundlesV1MakerTest is MidnightAdapterBundlesV1Setup {
 
         vm.startPrank(allocator);
         adapter.setConsumed(groups[1].group, 10);
-        bundle.midnightAdapterBundlesV1Make(
+        bundle.midnightAdapterBundlesV1CancelAndMake(
             address(adapter), address(priceRatifier), ROOT, groups, "offers", vm.getBlockTimestamp()
         );
         vm.stopPrank();
@@ -50,7 +50,7 @@ contract MidnightAdapterBundlesV1MakerTest is MidnightAdapterBundlesV1Setup {
         vm.startPrank(allocator);
         adapter.setConsumed(groups[1].group, 10);
         vm.expectRevert(IMidnightAdapterBundlesV1.ConsumedAboveMax.selector);
-        bundle.midnightAdapterBundlesV1Make(
+        bundle.midnightAdapterBundlesV1CancelAndMake(
             address(adapter), address(priceRatifier), ROOT, groups, "offers", vm.getBlockTimestamp()
         );
         vm.stopPrank();
@@ -58,6 +58,20 @@ contract MidnightAdapterBundlesV1MakerTest is MidnightAdapterBundlesV1Setup {
         assertFalse(priceRatifier.isRootRatified(address(adapter), ROOT));
         assertEq(midnight.consumed(address(adapter), groups[0].group), 0);
         assertEq(midnight.consumed(address(adapter), groups[1].group), 10);
+    }
+
+    function testCancelSkipsRatificationAndPublication(address ignoredSubRatifier) public {
+        GroupCancellation[] memory groups = new GroupCancellation[](1);
+        groups[0] = GroupCancellation(bytes32("old"), 0);
+        vm.mockCallRevert(address(offerLog), "ignored payload", abi.encodeWithSelector(Log.DataTooLong.selector));
+
+        vm.prank(allocator);
+        bundle.midnightAdapterBundlesV1CancelAndMake(
+            address(adapter), ignoredSubRatifier, bytes32(0), groups, "ignored payload", vm.getBlockTimestamp()
+        );
+
+        assertEq(midnight.consumed(address(adapter), groups[0].group), type(uint128).max);
+        assertFalse(priceRatifier.isRootRatified(address(adapter), bytes32(0)));
     }
 
     function testMakeWithPriceRatifier() public {
@@ -80,7 +94,7 @@ contract MidnightAdapterBundlesV1MakerTest is MidnightAdapterBundlesV1Setup {
     function testMakeUnauthorizedSentinel() public {
         vm.prank(sentinel);
         vm.expectRevert(IMidnightAdapterBundlesV1.Unauthorized.selector);
-        bundle.midnightAdapterBundlesV1Make(
+        bundle.midnightAdapterBundlesV1CancelAndMake(
             address(adapter), address(priceRatifier), ROOT, new GroupCancellation[](0), "", vm.getBlockTimestamp()
         );
     }
@@ -90,7 +104,7 @@ contract MidnightAdapterBundlesV1MakerTest is MidnightAdapterBundlesV1Setup {
 
         vm.prank(allocator);
         vm.expectRevert(IMidnightAdapterPriceRatifierV1.Unauthorized.selector);
-        bundle.midnightAdapterBundlesV1Make(
+        bundle.midnightAdapterBundlesV1CancelAndMake(
             address(adapter), address(priceRatifier), ROOT, new GroupCancellation[](0), "", vm.getBlockTimestamp()
         );
     }
@@ -99,7 +113,7 @@ contract MidnightAdapterBundlesV1MakerTest is MidnightAdapterBundlesV1Setup {
         vm.warp(2);
         vm.prank(allocator);
         vm.expectRevert(IMidnightAdapterBundlesV1.DeadlinePassed.selector);
-        bundle.midnightAdapterBundlesV1Make(
+        bundle.midnightAdapterBundlesV1CancelAndMake(
             address(adapter), address(priceRatifier), ROOT, new GroupCancellation[](0), "", 1
         );
     }
@@ -113,7 +127,7 @@ contract MidnightAdapterBundlesV1MakerTest is MidnightAdapterBundlesV1Setup {
 
         vm.prank(allocator);
         vm.expectRevert(IMidnightAdapterBundlesV1.InvalidRatifierResponse.selector);
-        bundle.midnightAdapterBundlesV1Make(
+        bundle.midnightAdapterBundlesV1CancelAndMake(
             address(adapter), address(priceRatifier), ROOT, new GroupCancellation[](0), "", vm.getBlockTimestamp()
         );
     }
@@ -126,7 +140,7 @@ contract MidnightAdapterBundlesV1MakerTest is MidnightAdapterBundlesV1Setup {
 
         vm.prank(allocator);
         vm.expectRevert(Log.DataTooLong.selector);
-        bundle.midnightAdapterBundlesV1Make(
+        bundle.midnightAdapterBundlesV1CancelAndMake(
             address(adapter), address(priceRatifier), ROOT, groups, payload, vm.getBlockTimestamp()
         );
         assertEq(midnight.consumed(address(adapter), groups[0].group), 0);
@@ -157,7 +171,7 @@ contract MidnightAdapterBundlesV1MakerTest is MidnightAdapterBundlesV1Setup {
         );
         vm.expectEmit(address(offerLog));
         emit Log.Data(payload);
-        bundle.midnightAdapterBundlesV1Make(
+        bundle.midnightAdapterBundlesV1CancelAndMake(
             address(adapter), address(subRatifier), root, new GroupCancellation[](0), payload, vm.getBlockTimestamp()
         );
         vm.stopPrank();

@@ -38,7 +38,7 @@ If a vault that has the bundle as an allocator also has custom adapters, each on
 
 Maker-side:
 
-- `midnightAdapterBundlesV1Make` — post or replace the MidnightAdapter's offers in a single transaction.
+- `midnightAdapterBundlesV1CancelAndMake` — cancel, post or replace the MidnightAdapter's offers in a single transaction.
 
 Both the caller and the bundle must be allocators of the adapter's parent vault. No Midnight authorization is needed.
 Supports `MidnightAdapterPriceRatifierV1` and `MidnightAdapterRateRatifierV1`. The adapter must enable the selected sub-ratifier before the offers can be taken.
