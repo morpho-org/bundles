@@ -37,12 +37,16 @@ contract MidnightAdapterBundlesV1 is IMidnightAdapterBundlesV1 {
     /// MAKE-SIDE EXTERNAL FUNCTIONS ///
 
     /// @dev Cancels groupsToCancel for the adapter before activating the new root. Pass an empty array to skip cancellation.
-    /// @dev When reposting, use fresh group IDs and set each old group's maxConsumed in units or assets to guard against additional fills.
-    /// @dev Set maxConsumed to type(uint128).max to disable the limit for that group.
+    /// @dev Use consumption limits to avoid reposting oversized offers if additional fills occur before cancellation.
+    /// @dev Each group's maxConsumed is the maximum acceptable Midnight consumption before cancellation, in the group's units or assets.
+    /// @dev Set a group's maxConsumed to type(uint128).max to disable the limit for that group.
     /// @dev Activates newRoot on the sub-ratifier for the adapter and publishes payload.
     /// @dev Supports MidnightAdapterPriceRatifierV1 and MidnightAdapterRateRatifierV1.
     /// @dev The adapter must enable the sub-ratifier before the offers can be taken.
-    /// @dev The payload posted to LOG is not validated against any on-chain state or bundle inputs.
+    /// @dev This bundle notably does not check that:
+    /// - Offers in newRoot or payload match the selected sub-ratifier and the adapter's constraints.
+    /// - newRoot corresponds to the offers described by payload. The payload posted to LOG is not validated against any on-chain state or bundle inputs.
+    /// - Prior offers are cancelled when reposting. Include their group IDs in groupsToCancel and use fresh group IDs for the new offers, otherwise both old and new offers remain takeable.
     function midnightAdapterBundlesV1Make(
         address adapter,
         address subRatifier,
