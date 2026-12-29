@@ -196,6 +196,8 @@ contract VaultExitBundlesV1 is IVaultExitBundlesV1, IMorphoSupplyCallback, IMorp
         require(block.timestamp <= deadline, DeadlinePassed());
         require(IVaultV2(vault).isAdapter(adapter), AdapterNotPartOfVault());
         require(IMorphoMarketV1AdapterV2(adapter).morpho() == BLUE, MorphoMismatch());
+        address liquidityAdapter = IVaultV2(vault).liquidityAdapter();
+        require(liquidityAdapter == address(0) || liquidityAdapter == adapter, LiquidityAdapterMismatch());
         require(referralFeePct < WAD, PctExceeded());
 
         TokenLib.submitPermit(vault, sharesPermit);
@@ -203,9 +205,7 @@ contract VaultExitBundlesV1 is IVaultExitBundlesV1, IMorphoSupplyCallback, IMorp
 
         address asset = IVaultV2(vault).asset();
         uint256 withdrawableAssets = IERC20(asset).balanceOf(vault);
-        address liquidityAdapter = IVaultV2(vault).liquidityAdapter();
         if (liquidityAdapter != address(0)) {
-            require(liquidityAdapter == adapter, LiquidityAdapterMismatch());
             MarketParams memory liquidityMarketParams = abi.decode(IVaultV2(vault).liquidityData(), (MarketParams));
             uint256 liquidityAdapterShares =
                 IMorphoMarketV1AdapterV2(liquidityAdapter).supplyShares(Id.unwrap(liquidityMarketParams.id()));
