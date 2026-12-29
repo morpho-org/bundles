@@ -28,7 +28,7 @@ contract MidnightToBlueRollingBundlesV1Test is TokenTest {
     Market internal market;
     MarketParams internal blueMarket;
     uint256 internal collateralIndex = 1;
-    uint256 internal collateralAssets = ALL;
+    uint256 internal collateralAssets = 200e18;
     uint256 internal referralFeePct;
     uint256 internal deadline;
     bytes32 internal id;
@@ -151,15 +151,13 @@ contract MidnightToBlueRollingBundlesV1Test is TokenTest {
         assertRoll(50e18, 50e18, collateralAssets);
     }
 
-    function testZeroCollateralUsesExistingBluePosition() public {
+    function testZeroCollateralReverts() public {
         openMidnight();
-        vm.startPrank(borrower);
-        collateralAssets = 130e18;
-        roll(50e18, 50e18, true, new OfferFill[](0));
         collateralAssets = 0;
-        roll(ALL, 50e18, true, new OfferFill[](0));
-        vm.stopPrank();
-        assertRoll(0, 100e18, 130e18);
+        vm.prank(borrower);
+        vm.expectRevert(bytes("zero assets"));
+        roll(ALL, 100e18, true, new OfferFill[](0));
+        assertRoll(100e18, 0, 0);
     }
 
     function testUnhealthyRollRevertsAtomically() public {

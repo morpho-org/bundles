@@ -67,7 +67,7 @@ The bundle withdraws through `VaultV2.deallocate`.
 
 Roll the caller's debt from Midnight to Blue with the same loan token. Authorize the bundle on both protocols first.
 Choose the Midnight collateral index matching Blue's collateral token and an amount independently of the debt.
-Use zero to leave collateral in place or `type(uint256).max` for the full balance. Both positions must remain healthy.
+Pass the exact positive amount, including for a full withdrawal. Both positions must remain healthy.
 
 Use `midnightToBlueRollingBundlesV1Roll` with an empty offer list and `repayEnabled` to repay at face value.
 Pass sell offers to buy back debt first. If the offers fall short, `repayEnabled` allows repayment of the remainder at par.
