@@ -14,7 +14,7 @@ struct RollParams {
     uint256 deadline;
 }
 
-interface IBlueMidnightRollingBundlesV1 {
+interface IMidnightToBlueRollingBundlesV1 {
     error DeadlinePassed();
     error InconsistentLoanToken();
     error InconsistentCollateralToken();
@@ -29,19 +29,12 @@ interface IBlueMidnightRollingBundlesV1 {
     function MIDNIGHT() external view returns (address);
     function BLUE() external view returns (address);
 
-    function blueMidnightRollingBundlesV1RollToBlueWithRepay(
-        Market memory market,
-        RollParams memory roll,
-        uint256 repayUnits,
-        uint256 maxBorrowAssets
-    ) external;
-
-    function blueMidnightRollingBundlesV1RollToBlueWithBuy(
+    function midnightToBlueRollingBundlesV1Roll(
         Market memory market,
         RollParams memory roll,
         uint256 targetUnits,
         uint256 maxBorrowAssets,
-        OfferFill[] memory offerFills,
-        bool repayEnabled
+        bool repayEnabled,
+        OfferFill[] memory offerFills
     ) external;
 }

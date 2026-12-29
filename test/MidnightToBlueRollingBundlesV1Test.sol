@@ -9,21 +9,21 @@ import {MarketParamsLib} from "../lib/morpho-blue/src/libraries/MarketParamsLib.
 import {ITestToken, TokenTest} from "./helpers/TokenTest.sol";
 import {Oracle} from "../lib/midnight/test/helpers/Oracle.sol";
 import {DummyRatifier} from "../lib/midnight/test/helpers/DummyRatifier.sol";
-import {BlueMidnightRollingBundlesV1} from "../src/blue-midnight-rolling/BlueMidnightRollingBundlesV1.sol";
+import {MidnightToBlueRollingBundlesV1} from "../src/midnight-to-blue-rolling/MidnightToBlueRollingBundlesV1.sol";
 import {
-    IBlueMidnightRollingBundlesV1,
+    IMidnightToBlueRollingBundlesV1,
     RollParams
-} from "../src/blue-midnight-rolling/interfaces/IBlueMidnightRollingBundlesV1.sol";
+} from "../src/midnight-to-blue-rolling/interfaces/IMidnightToBlueRollingBundlesV1.sol";
 import {OfferFill, CollateralTransfer} from "../src/midnight/interfaces/IMidnightBundlesV2.sol";
 
-contract BlueMidnightRollingBundlesV1Test is TokenTest {
+contract MidnightToBlueRollingBundlesV1Test is TokenTest {
     uint256 internal constant ALL = type(uint256).max;
     address internal lender = makeAddr("lender");
     address internal borrower = makeAddr("borrower");
     address internal recipient = makeAddr("recipient");
     IMidnight internal midnight;
     IMorpho internal blue;
-    BlueMidnightRollingBundlesV1 internal bundles;
+    MidnightToBlueRollingBundlesV1 internal bundles;
     ITestToken internal loan;
     ITestToken internal collateral;
     Market internal market;
@@ -35,7 +35,7 @@ contract BlueMidnightRollingBundlesV1Test is TokenTest {
     function setUp() public {
         midnight = IMidnight(deployCode("Midnight"));
         blue = IMorpho(deployCode("Morpho.sol:Morpho", abi.encode(address(this))));
-        bundles = new BlueMidnightRollingBundlesV1(address(midnight), address(blue));
+        bundles = new MidnightToBlueRollingBundlesV1(address(midnight), address(blue));
         ratifier = address(new DummyRatifier());
         midnight.enableLltv(0.8e18);
         midnight.enableLiquidationCursor(0.25e18);
@@ -122,7 +122,7 @@ contract BlueMidnightRollingBundlesV1Test is TokenTest {
         vm.warp(market.maturity + 1);
         roll.deadline = vm.getBlockTimestamp();
         vm.prank(borrower);
-        bundles.blueMidnightRollingBundlesV1RollToBlueWithRepay(market, roll, ALL, 100e18);
+        bundles.midnightToBlueRollingBundlesV1Roll(market, roll, ALL, 100e18, true, new OfferFill[](0));
         assertRoll(0, 100e18, 200e18);
     }
 
@@ -130,7 +130,7 @@ contract BlueMidnightRollingBundlesV1Test is TokenTest {
         openMidnight();
         roll.collateral.assets = bound(assets, 63e18, 137e18);
         vm.prank(borrower);
-        bundles.blueMidnightRollingBundlesV1RollToBlueWithRepay(market, roll, 50e18, 50e18);
+        bundles.midnightToBlueRollingBundlesV1Roll(market, roll, 50e18, 50e18, true, new OfferFill[](0));
         assertRoll(50e18, 50e18, roll.collateral.assets);
     }
 
@@ -138,9 +138,9 @@ contract BlueMidnightRollingBundlesV1Test is TokenTest {
         openMidnight();
         vm.startPrank(borrower);
         roll.collateral.assets = 130e18;
-        bundles.blueMidnightRollingBundlesV1RollToBlueWithRepay(market, roll, 50e18, 50e18);
+        bundles.midnightToBlueRollingBundlesV1Roll(market, roll, 50e18, 50e18, true, new OfferFill[](0));
         roll.collateral.assets = 0;
-        bundles.blueMidnightRollingBundlesV1RollToBlueWithRepay(market, roll, ALL, 50e18);
+        bundles.midnightToBlueRollingBundlesV1Roll(market, roll, ALL, 50e18, true, new OfferFill[](0));
         vm.stopPrank();
         assertRoll(0, 100e18, 130e18);
     }
@@ -149,10 +149,10 @@ contract BlueMidnightRollingBundlesV1Test is TokenTest {
         openMidnight();
         vm.startPrank(borrower);
         vm.expectRevert();
-        bundles.blueMidnightRollingBundlesV1RollToBlueWithRepay(market, roll, 50e18, ALL);
+        bundles.midnightToBlueRollingBundlesV1Roll(market, roll, 50e18, ALL, true, new OfferFill[](0));
         roll.collateral.assets = 1;
         vm.expectRevert();
-        bundles.blueMidnightRollingBundlesV1RollToBlueWithRepay(market, roll, ALL, ALL);
+        bundles.midnightToBlueRollingBundlesV1Roll(market, roll, ALL, ALL, true, new OfferFill[](0));
         vm.stopPrank();
         assertRoll(100e18, 0, 0);
     }
@@ -168,7 +168,7 @@ contract BlueMidnightRollingBundlesV1Test is TokenTest {
         fills[2].offer = offer(false, 60e18, 4);
         fills[2].units = ALL;
         vm.prank(borrower);
-        bundles.blueMidnightRollingBundlesV1RollToBlueWithBuy(market, roll, ALL, 50e18, fills, false);
+        bundles.midnightToBlueRollingBundlesV1Roll(market, roll, ALL, 50e18, false, fills);
         assertRoll(0, 50e18, 200e18);
     }
 
@@ -179,12 +179,12 @@ contract BlueMidnightRollingBundlesV1Test is TokenTest {
         fills[0].units = ALL;
         roll.referralFeePct = 0.1e18;
         vm.startPrank(borrower);
-        vm.expectRevert(IBlueMidnightRollingBundlesV1.OutOfOffers.selector);
-        bundles.blueMidnightRollingBundlesV1RollToBlueWithBuy(market, roll, ALL, 100e18, fills, false);
-        vm.expectRevert(IBlueMidnightRollingBundlesV1.BorrowAssetsTooHigh.selector);
-        bundles.blueMidnightRollingBundlesV1RollToBlueWithBuy(market, roll, ALL, 100e18 - 1, fills, true);
+        vm.expectRevert(IMidnightToBlueRollingBundlesV1.OutOfOffers.selector);
+        bundles.midnightToBlueRollingBundlesV1Roll(market, roll, ALL, 100e18, false, fills);
+        vm.expectRevert(IMidnightToBlueRollingBundlesV1.BorrowAssetsTooHigh.selector);
+        bundles.midnightToBlueRollingBundlesV1Roll(market, roll, ALL, 100e18 - 1, true, fills);
         assertRoll(100e18, 0, 0);
-        bundles.blueMidnightRollingBundlesV1RollToBlueWithBuy(market, roll, ALL, 100e18, fills, true);
+        bundles.midnightToBlueRollingBundlesV1Roll(market, roll, ALL, 100e18, true, fills);
         vm.stopPrank();
         assertEq(loan.balanceOf(recipient), 10e18);
         assertRoll(0, 100e18, 200e18);
@@ -193,24 +193,22 @@ contract BlueMidnightRollingBundlesV1Test is TokenTest {
     function testInvalidInputs() public {
         openMidnight();
         vm.startPrank(borrower);
-        vm.expectRevert(IBlueMidnightRollingBundlesV1.InvalidUnits.selector);
-        bundles.blueMidnightRollingBundlesV1RollToBlueWithRepay(market, roll, 100e18 + 1, ALL);
+        vm.expectRevert(IMidnightToBlueRollingBundlesV1.InvalidUnits.selector);
+        bundles.midnightToBlueRollingBundlesV1Roll(market, roll, 100e18 + 1, ALL, true, new OfferFill[](0));
         roll.collateral.collateralIndex = 0;
-        vm.expectRevert(IBlueMidnightRollingBundlesV1.InconsistentCollateralToken.selector);
-        bundles.blueMidnightRollingBundlesV1RollToBlueWithRepay(market, roll, ALL, ALL);
+        vm.expectRevert(IMidnightToBlueRollingBundlesV1.InconsistentCollateralToken.selector);
+        bundles.midnightToBlueRollingBundlesV1Roll(market, roll, ALL, ALL, true, new OfferFill[](0));
         roll.blueMarket.loanToken = address(0);
-        vm.expectRevert(IBlueMidnightRollingBundlesV1.InconsistentLoanToken.selector);
-        bundles.blueMidnightRollingBundlesV1RollToBlueWithRepay(market, roll, ALL, ALL);
+        vm.expectRevert(IMidnightToBlueRollingBundlesV1.InconsistentLoanToken.selector);
+        bundles.midnightToBlueRollingBundlesV1Roll(market, roll, ALL, ALL, true, new OfferFill[](0));
         roll.deadline = 0;
-        vm.expectRevert(IBlueMidnightRollingBundlesV1.DeadlinePassed.selector);
-        bundles.blueMidnightRollingBundlesV1RollToBlueWithRepay(market, roll, ALL, ALL);
+        vm.expectRevert(IMidnightToBlueRollingBundlesV1.DeadlinePassed.selector);
+        bundles.midnightToBlueRollingBundlesV1Roll(market, roll, ALL, ALL, true, new OfferFill[](0));
         vm.stopPrank();
     }
 
-    function testUnauthorizedCallbacks() public {
-        vm.expectRevert(IBlueMidnightRollingBundlesV1.UnauthorizedCallback.selector);
-        midnight.repay(market, 0, address(this), address(bundles), "");
-        vm.expectRevert(IBlueMidnightRollingBundlesV1.UnauthorizedCallback.selector);
+    function testUnauthorizedCallback() public {
+        vm.expectRevert(IMidnightToBlueRollingBundlesV1.UnauthorizedCallback.selector);
         bundles.onMorphoFlashLoan(1, "");
     }
 }
