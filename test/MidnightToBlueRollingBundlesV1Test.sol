@@ -227,6 +227,48 @@ contract MidnightToBlueRollingBundlesV1Test is TokenTest {
         assertRoll(0, 0, 200e18);
     }
 
+    function testSkipAboveParBeforeFallback() public {
+        openMidnight();
+        midnight.setFeeSetter(address(this));
+        midnight.setMarketSettlementFee(id, 3, 0.0001e18);
+        OfferFill[] memory fills = new OfferFill[](1);
+        fills[0].offer = offer(false, 50e18, 2);
+        fills[0].offer.tick = MAX_TICK;
+        fills[0].units = ALL;
+
+        vm.prank(borrower);
+        roll(ALL, 100e18, true, fills);
+        assertRoll(0, 100e18, 200e18);
+    }
+
+    function testSkipAboveParBeforeCheaperOffer() public {
+        openMidnight();
+        midnight.setFeeSetter(address(this));
+        midnight.setMarketSettlementFee(id, 3, 0.0001e18);
+        OfferFill[] memory fills = new OfferFill[](2);
+        fills[0].offer = offer(false, 50e18, 2);
+        fills[0].offer.tick = MAX_TICK;
+        fills[0].units = ALL;
+        fills[1].offer = offer(false, 100e18, 3);
+        fills[1].units = ALL;
+
+        vm.prank(borrower);
+        roll(ALL, 100e18, false, fills);
+        assertRoll(0, 50.01e18, 200e18);
+    }
+
+    function testTakeAtPar() public {
+        openMidnight();
+        OfferFill[] memory fills = new OfferFill[](1);
+        fills[0].offer = offer(false, 100e18, 2);
+        fills[0].offer.tick = MAX_TICK;
+        fills[0].units = ALL;
+
+        vm.prank(borrower);
+        roll(ALL, 100e18, false, fills);
+        assertRoll(0, 100e18, 200e18);
+    }
+
     function testSecondaryFallbackAndFee() public {
         openMidnight();
         OfferFill[] memory fills = new OfferFill[](1);

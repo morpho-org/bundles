@@ -31,7 +31,7 @@ contract MidnightToBlueRollingBundlesV1 is IMidnightToBlueRollingBundlesV1, IMor
         BLUE = _blue;
     }
 
-    /// @dev Buys back exactly targetUnits (uint256.max for all debt), skipping failed takes in input order.
+    /// @dev Buys back exactly targetUnits (uint256.max for all debt), skipping failed takes and buyer prices above par including settlement fees.
     /// @dev Pass no offers and enable repayment for a primary roll at face value.
     /// @dev If repayEnabled, repays any shortfall at par. Only the caller's existing debt can be bought back.
     /// @dev Blue must support borrowing maxBorrowAssets up front (uint256.max for par plus referral fee).
@@ -101,56 +101,73 @@ contract MidnightToBlueRollingBundlesV1 is IMidnightToBlueRollingBundlesV1, IMor
 
         if (maxBorrowAssets > 0) IMorpho(BLUE).borrow(blueMarket, maxBorrowAssets, 0, user, address(this));
         bytes32 id = IdLib.toId(market);
-        TokenLib.forceApproveMax(market.loanToken, MIDNIGHT);
+        address loanToken = market.loanToken;
+        TokenLib.forceApproveMax(loanToken, MIDNIGHT);
+
         uint256 filledUnits;
-        uint256 cost;
+        uint256 filledBuyerAssets;
         for (uint256 i; i < offerFills.length && filledUnits < targetUnits; i++) {
             OfferFill memory fill = offerFills[i];
             require(!fill.offer.buy, InconsistentSide());
             require(IdLib.toId(fill.offer.market) == id, InconsistentMarket());
             if (fill.offer.tick <= MAX_TICK) {
-                uint256 units = (targetUnits - filledUnits).min(fill.units);
-                // A zero-price sale consumes no seller assets, regardless of its asset cap.
                 uint256 sellerPrice = TickLib.tickToPrice(fill.offer.tick);
-                if (fill.offer.maxUnits > 0 || sellerPrice > 0) {
-                    units = units.min(ConsumableUnitsLib.consumableUnits(MIDNIGHT, id, fill.offer));
-                }
-                if (fill.offer.reduceOnly) {
-                    (uint128 credit,,) = IMidnight(MIDNIGHT).updatePositionView(market, id, fill.offer.maker);
-                    units = units.min(credit);
-                }
-                require(units <= IMidnight(MIDNIGHT).debt(id, user), InvalidUnits());
-
-                // Skip fills outside the budget even if the bundle holds donated tokens.
-                uint256 price =
+                uint256 buyerPrice =
                     sellerPrice + IMidnight(MIDNIGHT).settlementFee(id, market.maturity.zeroFloorSub(block.timestamp));
-                uint256 nextCost = cost + units.mulDivUp(price, WAD);
+                // A zero-price sale consumes no seller assets, regardless of its asset cap.
+                uint256 unitsToTake = min(
+                    targetUnits - filledUnits,
+                    fill.units,
+                    fill.offer.maxUnits == 0 && sellerPrice == 0
+                        ? type(uint256).max
+                        : ConsumableUnitsLib.consumableUnits(MIDNIGHT, id, fill.offer),
+                    fill.offer.reduceOnly ? credit(market, id, fill.offer.maker) : type(uint256).max
+                );
+                require(unitsToTake <= IMidnight(MIDNIGHT).debt(id, user), InvalidUnits());
+
+                // Enforce the budget even when the bundle holds donated tokens.
+                uint256 nextCost = filledBuyerAssets + unitsToTake.mulDivUp(buyerPrice, WAD);
                 uint256 nextFee = nextCost.mulDivDown(referralFeePct, WAD - referralFeePct);
-                if (units > 0 && nextCost + nextFee <= maxBorrowAssets) {
+                if (buyerPrice <= WAD && unitsToTake > 0 && nextCost + nextFee <= maxBorrowAssets) {
                     try IMidnight(MIDNIGHT)
-                        .take(fill.offer, fill.ratifierData, units, user, address(0), address(0), "") returns (
-                        uint256 buyerAssets, uint256
+                        .take(fill.offer, fill.ratifierData, unitsToTake, user, address(0), address(0), "") returns (
+                        uint256 resBuyerAssets, uint256
                     ) {
-                        filledUnits += units;
-                        cost += buyerAssets;
+                        filledUnits += unitsToTake;
+                        filledBuyerAssets += resBuyerAssets;
                     } catch {}
                 }
             }
         }
-
-        uint256 remaining = targetUnits - filledUnits;
-        require(remaining == 0 || repayEnabled, OutOfOffers());
-        cost += remaining;
-        uint256 fee = cost.mulDivDown(referralFeePct, WAD - referralFeePct);
-        require(cost + fee <= maxBorrowAssets, BorrowAssetsTooHigh());
-        if (remaining > 0) IMidnight(MIDNIGHT).repay(market, remaining, user, address(0), "");
-        if (fee > 0) SafeTransferLib.safeTransfer(market.loanToken, referralFeeRecipient, fee);
-
-        uint256 unused = maxBorrowAssets - cost - fee;
-        if (unused > 0) {
-            TokenLib.forceApproveMax(market.loanToken, BLUE);
-            IMorpho(BLUE).repay(blueMarket, unused, 0, user, "");
+        if (repayEnabled) {
+            uint256 repayUnits = UtilsLib.min(targetUnits - filledUnits, IMidnight(MIDNIGHT).debt(id, user));
+            require(filledBuyerAssets + repayUnits <= maxBorrowAssets, BorrowAssetsTooHigh());
+            if (repayUnits > 0) IMidnight(MIDNIGHT).repay(market, repayUnits, user, address(0), "");
+            filledUnits += repayUnits;
+            filledBuyerAssets += repayUnits;
         }
+
+        require(filledUnits == targetUnits, OutOfOffers());
+
         IMidnight(MIDNIGHT).withdrawCollateral(market, collateralIndex, collateralAssets, user, address(this));
+
+        uint256 referralFeeAssets = filledBuyerAssets.mulDivDown(referralFeePct, WAD - referralFeePct);
+        require(filledBuyerAssets + referralFeeAssets <= maxBorrowAssets, BorrowAssetsTooHigh());
+        if (referralFeeAssets > 0) SafeTransferLib.safeTransfer(loanToken, referralFeeRecipient, referralFeeAssets);
+
+        uint256 remainder = maxBorrowAssets - filledBuyerAssets - referralFeeAssets;
+        if (remainder > 0) {
+            TokenLib.forceApproveMax(loanToken, BLUE);
+            IMorpho(BLUE).repay(blueMarket, remainder, 0, user, "");
+        }
+    }
+
+    function credit(Market memory market, bytes32 id, address user) internal view returns (uint256) {
+        (uint128 userCredit,,) = IMidnight(MIDNIGHT).updatePositionView(market, id, user);
+        return userCredit;
+    }
+
+    function min(uint256 x, uint256 y, uint256 z, uint256 w) internal pure returns (uint256) {
+        return UtilsLib.min(UtilsLib.min(x, y), UtilsLib.min(z, w));
     }
 }

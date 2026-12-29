@@ -70,7 +70,7 @@ Choose the Midnight collateral index matching Blue's collateral token and an amo
 Pass the exact positive amount, including for a full withdrawal. Both positions must remain healthy.
 
 Use `midnightToBlueRollingBundlesV1Roll` with an empty offer list and `repayEnabled` to repay at face value.
-Pass sell offers to buy back debt first. If the offers fall short, `repayEnabled` allows repayment of the remainder at par.
+Pass sell offers to buy back debt first. The bundle skips offers whose buyer price exceeds par after settlement fees. If the offers fall short, `repayEnabled` allows repayment of the remainder at par.
 Blue credits the requested collateral before collecting it. The bundle borrows `maxBorrowAssets` up front, skips offers
 that exceed the remaining budget including fees, repays unused assets to Blue and withdraws the collateral from Midnight once.
 The user needs borrowing capacity for the full budget. Blue rounds borrow shares up and repayment shares down.
