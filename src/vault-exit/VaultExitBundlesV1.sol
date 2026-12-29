@@ -23,7 +23,8 @@ import {UtilsLib} from "../../lib/metamorpho/lib/morpho-blue/src/libraries/Utils
 
 /// @dev Meant to be used to exit a vault that allocates assets to Morpho Blue. The user gets Morpho Blue shares (in-kind redemption), assets (withdrawal), or both.
 /// @dev Vaults that are used with this contract must be Vault V1 (MetaMorpho V1 or V1.1) or Vault V2.
-/// @dev Vault V2 instances that are used with this contract must have only one adapter, and that adapter must be the MorphoMarketV1AdapterV2.
+/// @dev Vault V2 exits require a MorphoMarketV1AdapterV2. For in-kind redemption it must be the vault's only adapter.
+/// @dev For force withdrawals it must be the vault's liquidity adapter if one is set.
 /// @dev Vault V1 instances that are used with this contract must not be Morpho Blue's fee recipient, otherwise their expected supply assets are underestimated since the shares internally computed do not include the accrued fee shares.
 /// @dev Inherits the token safety requirements of Morpho Vaults and their dependencies.
 /// @dev Unusable with tokens that revert on such a sequence: approve(..., 0); approve(..., type(uint256).max).
@@ -193,7 +194,6 @@ contract VaultExitBundlesV1 is IVaultExitBundlesV1, IMorphoSupplyCallback, IMorp
         require(initiator == address(0), AlreadyInitiated());
         initiator = msg.sender;
         require(block.timestamp <= deadline, DeadlinePassed());
-        require(IVaultV2(vault).adaptersLength() == 1, InvalidAdaptersLength());
         require(IVaultV2(vault).isAdapter(adapter), AdapterNotPartOfVault());
         require(IMorphoMarketV1AdapterV2(adapter).morpho() == BLUE, MorphoMismatch());
         require(referralFeePct < WAD, PctExceeded());
@@ -205,6 +205,7 @@ contract VaultExitBundlesV1 is IVaultExitBundlesV1, IMorphoSupplyCallback, IMorp
         uint256 withdrawableAssets = IERC20(asset).balanceOf(vault);
         address liquidityAdapter = IVaultV2(vault).liquidityAdapter();
         if (liquidityAdapter != address(0)) {
+            require(liquidityAdapter == adapter, LiquidityAdapterMismatch());
             MarketParams memory liquidityMarketParams = abi.decode(IVaultV2(vault).liquidityData(), (MarketParams));
             uint256 liquidityAdapterShares =
                 IMorphoMarketV1AdapterV2(liquidityAdapter).supplyShares(Id.unwrap(liquidityMarketParams.id()));
