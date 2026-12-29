@@ -190,6 +190,33 @@ contract MidnightToBlueRollingBundlesV1Test is TokenTest {
         assertRoll(0, 50e18, 150e18 + 1);
     }
 
+    function testRepayUnusedBudget() public {
+        openMidnight();
+        OfferFill[] memory fills = new OfferFill[](1);
+        fills[0].offer = offer(false, 100e18, 2);
+        fills[0].units = ALL;
+        vm.prank(borrower);
+        roll(ALL, ALL, false, fills);
+        assertRoll(0, 50e18, 200e18);
+        assertEq(blue.position(blueId, borrower).borrowShares, 50e18 * 1e6);
+    }
+
+    function testSkipOverBudgetOfferWithDonation() public {
+        openMidnight();
+        deal(address(loan), address(bundles), 50e18);
+        OfferFill[] memory fills = new OfferFill[](2);
+        fills[0].offer = offer(false, 100e18, 2);
+        fills[0].offer.tick = MAX_TICK;
+        fills[0].units = ALL;
+        fills[1].offer = offer(false, 100e18, 3);
+        fills[1].units = ALL;
+        vm.prank(borrower);
+        roll(ALL, 50e18, false, fills);
+        assertEq(loan.balanceOf(address(bundles)), 50e18);
+        assertEq(midnight.debt(id, borrower), 0);
+        assertEq(blue.market(blueId).totalBorrowAssets, 50e18);
+    }
+
     function testFreeAssetCappedOffer() public {
         openMidnight();
         OfferFill[] memory fills = new OfferFill[](1);
@@ -247,9 +274,6 @@ contract MidnightToBlueRollingBundlesV1Test is TokenTest {
 
     function testUnauthorizedCallback() public {
         vm.expectRevert(IMidnightToBlueRollingBundlesV1.UnauthorizedCallback.selector);
-        midnight.repay(market, 0, address(this), address(bundles), "");
-        vm.expectRevert(IMidnightToBlueRollingBundlesV1.UnauthorizedCallback.selector);
-        vm.prank(address(midnight));
-        bundles.onBuy(id, market, 1, 1, 0, borrower, "");
+        bundles.onMorphoSupplyCollateral(1, "");
     }
 }
