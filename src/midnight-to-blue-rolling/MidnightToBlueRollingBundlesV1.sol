@@ -33,7 +33,8 @@ contract MidnightToBlueRollingBundlesV1 is IMidnightToBlueRollingBundlesV1, IMor
     /// @dev Buys back exactly targetUnits (uint256.max for all debt), skipping failed takes and buyer prices above par including settlement fees.
     /// @dev Pass no offers and enable repayment for a primary roll at face value.
     /// @dev If repayEnabled, repays any shortfall at par. Only the caller's existing debt can be bought back.
-    /// @dev Blue must support borrowing maxBorrowAssets up front (uint256.max for par plus referral fee).
+    /// @dev Blue must support borrowing maxBorrowAssets up front. Set it to type(uint256).max to borrow
+    /// targetUnits loan assets plus the referral fee on that amount.
     /// @dev Unspent assets repay Blue. Borrow shares round up and repaid shares round down.
     function midnightToBlueRollingBundlesV1Roll(
         Market memory market,
@@ -79,7 +80,6 @@ contract MidnightToBlueRollingBundlesV1 is IMidnightToBlueRollingBundlesV1, IMor
         IMorpho(BLUE).supplyCollateral(blueMarket, collateralAssets, msg.sender, data);
     }
 
-    /// @dev Blue credits collateral before calling the supplier and collects it when this callback returns.
     function onMorphoSupplyCollateral(uint256 collateralAssets, bytes calldata data) external {
         require(msg.sender == BLUE, UnauthorizedCallback());
 
