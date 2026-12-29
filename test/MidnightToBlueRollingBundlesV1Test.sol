@@ -167,9 +167,22 @@ contract MidnightToBlueRollingBundlesV1Test is TokenTest {
         fills[1].units = 40e18;
         fills[2].offer = offer(false, 60e18, 4);
         fills[2].units = ALL;
+        roll.collateral.assets = 150e18 + 1;
         vm.prank(borrower);
         bundles.midnightToBlueRollingBundlesV1Roll(market, roll, ALL, 50e18, false, fills);
-        assertRoll(0, 50e18, 200e18);
+        assertRoll(0, 50e18, 150e18 + 1);
+    }
+
+    function testFreeAssetCappedOffer() public {
+        openMidnight();
+        OfferFill[] memory fills = new OfferFill[](1);
+        fills[0].offer = offer(false, 0, 2);
+        fills[0].offer.maxAssets = 1;
+        fills[0].offer.tick = 0;
+        fills[0].units = ALL;
+        vm.prank(borrower);
+        bundles.midnightToBlueRollingBundlesV1Roll(market, roll, ALL, 0, false, fills);
+        assertRoll(0, 0, 200e18);
     }
 
     function testSecondaryFallbackAndFee() public {
@@ -195,6 +208,14 @@ contract MidnightToBlueRollingBundlesV1Test is TokenTest {
         vm.startPrank(borrower);
         vm.expectRevert(IMidnightToBlueRollingBundlesV1.InvalidUnits.selector);
         bundles.midnightToBlueRollingBundlesV1Roll(market, roll, 100e18 + 1, ALL, true, new OfferFill[](0));
+        OfferFill[] memory fills = new OfferFill[](1);
+        fills[0].offer = offer(true, 100e18, 2);
+        vm.expectRevert(IMidnightToBlueRollingBundlesV1.InconsistentSide.selector);
+        bundles.midnightToBlueRollingBundlesV1Roll(market, roll, ALL, ALL, true, fills);
+        fills[0].offer.buy = false;
+        fills[0].offer.market.maturity++;
+        vm.expectRevert(IMidnightToBlueRollingBundlesV1.InconsistentMarket.selector);
+        bundles.midnightToBlueRollingBundlesV1Roll(market, roll, ALL, ALL, true, fills);
         roll.collateral.collateralIndex = 0;
         vm.expectRevert(IMidnightToBlueRollingBundlesV1.InconsistentCollateralToken.selector);
         bundles.midnightToBlueRollingBundlesV1Roll(market, roll, ALL, ALL, true, new OfferFill[](0));
@@ -209,6 +230,9 @@ contract MidnightToBlueRollingBundlesV1Test is TokenTest {
 
     function testUnauthorizedCallback() public {
         vm.expectRevert(IMidnightToBlueRollingBundlesV1.UnauthorizedCallback.selector);
-        bundles.onMorphoFlashLoan(1, "");
+        midnight.repay(market, 0, address(this), address(bundles), "");
+        vm.expectRevert(IMidnightToBlueRollingBundlesV1.UnauthorizedCallback.selector);
+        vm.prank(address(midnight));
+        bundles.onBuy(id, market, 1, 1, 0, borrower, "");
     }
 }

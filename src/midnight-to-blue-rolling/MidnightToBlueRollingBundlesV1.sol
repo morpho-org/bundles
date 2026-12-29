@@ -4,12 +4,12 @@ pragma solidity 0.8.34;
 
 import {IMidnight, Market} from "../../lib/midnight/src/interfaces/IMidnight.sol";
 import {IMorpho} from "../../lib/morpho-blue/src/interfaces/IMorpho.sol";
-import {IMorphoFlashLoanCallback} from "../../lib/morpho-blue/src/interfaces/IMorphoCallbacks.sol";
+import {IBuyCallback, IRepayCallback} from "../../lib/midnight/src/interfaces/ICallbacks.sol";
+import {TickLib, MAX_TICK} from "../../lib/midnight/src/libraries/TickLib.sol";
 import {UtilsLib} from "../../lib/midnight/src/libraries/UtilsLib.sol";
 import {IdLib} from "../../lib/midnight/src/libraries/IdLib.sol";
-import {SafeTransferLib} from "../../lib/midnight/src/libraries/SafeTransferLib.sol";
 import {ConsumableUnitsLib} from "../../lib/midnight/src/periphery/libraries/ConsumableUnitsLib.sol";
-import {WAD} from "../../lib/midnight/src/libraries/ConstantsLib.sol";
+import {WAD, CALLBACK_SUCCESS} from "../../lib/midnight/src/libraries/ConstantsLib.sol";
 import {TokenLib} from "../libraries/TokenLib.sol";
 import {OfferFill} from "../midnight/interfaces/IMidnightBundlesV2.sol";
 import {IMidnightToBlueRollingBundlesV1, RollParams} from "./interfaces/IMidnightToBlueRollingBundlesV1.sol";
@@ -19,11 +19,13 @@ import {IMidnightToBlueRollingBundlesV1, RollParams} from "./interfaces/IMidnigh
 /// @dev Both protocols enforce health. Users should check both oracles, LLTVs and the variable rate on Blue.
 /// @dev Inherits both protocols' token assumptions and requires support for approve(0) then approve(uint256.max).
 /// @dev The referral fee is floor(repayment cost * referralFeePct / (WAD - referralFeePct)).
-contract MidnightToBlueRollingBundlesV1 is IMidnightToBlueRollingBundlesV1, IMorphoFlashLoanCallback {
+contract MidnightToBlueRollingBundlesV1 is IMidnightToBlueRollingBundlesV1, IBuyCallback, IRepayCallback {
     using UtilsLib for uint256;
 
     address public immutable MIDNIGHT;
     address public immutable BLUE;
+
+    bool internal transient expectingCallback;
 
     constructor(address _midnight, address _blue) {
         MIDNIGHT = _midnight;
@@ -33,8 +35,8 @@ contract MidnightToBlueRollingBundlesV1 is IMidnightToBlueRollingBundlesV1, IMor
     /// @dev Buys back exactly targetUnits (uint256.max for all debt), skipping failed takes in input order.
     /// @dev Pass no offers and enable repayment for a primary roll at face value.
     /// @dev If repayEnabled, repays any shortfall at par. Only the caller's existing debt can be bought back.
-    /// @dev Blue must hold the flash principal and the new borrow simultaneously. maxBorrowAssets caps the
-    /// total borrow including the referral fee. The flash principal is capped at par.
+    /// @dev Each callback moves collateral pro rata and borrows its cost. Both positions must stay healthy
+    /// after each fill. maxBorrowAssets includes the referral fee. Blue rounds borrow shares up per borrow.
     function midnightToBlueRollingBundlesV1Roll(
         Market memory market,
         RollParams memory roll,
@@ -53,75 +55,93 @@ contract MidnightToBlueRollingBundlesV1 is IMidnightToBlueRollingBundlesV1, IMor
             );
         }
 
-        uint256 debt = IMidnight(MIDNIGHT).debt(IdLib.toId(market), msg.sender);
+        bytes32 id = IdLib.toId(market);
+        uint256 debt = IMidnight(MIDNIGHT).debt(id, msg.sender);
         if (targetUnits == type(uint256).max) targetUnits = debt;
         require(targetUnits > 0 && targetUnits <= debt, InvalidUnits());
 
-        IMorpho(BLUE)
-            .flashLoan(
-                market.loanToken,
-                targetUnits.min(maxBorrowAssets),
-                abi.encode(msg.sender, market, roll, targetUnits, maxBorrowAssets, offerFills, repayEnabled)
-            );
-    }
-
-    /// @dev Blue only calls the initiator of the flash loan.
-    function onMorphoFlashLoan(uint256 assets, bytes calldata data) external {
-        require(msg.sender == BLUE, UnauthorizedCallback());
-        (
-            address user,
-            Market memory market,
-            RollParams memory roll,
-            uint256 remaining,
-            uint256 maxBorrowAssets,
-            OfferFill[] memory fills,
-            bool repayEnabled
-        ) = abi.decode(data, (address, Market, RollParams, uint256, uint256, OfferFill[], bool));
-        bytes32 id = IdLib.toId(market);
+        uint256 collateral = roll.collateral.assets;
+        if (collateral == type(uint256).max) {
+            collateral = IMidnight(MIDNIGHT).collateral(id, msg.sender, roll.collateral.collateralIndex);
+        }
         TokenLib.forceApproveMax(market.loanToken, MIDNIGHT);
-
+        uint256 filledUnits;
+        uint256 moved;
         uint256 cost;
-        for (uint256 i; i < fills.length && remaining > 0; i++) {
-            OfferFill memory fill = fills[i];
+        for (uint256 i; i < offerFills.length && filledUnits < targetUnits; i++) {
+            OfferFill memory fill = offerFills[i];
             require(!fill.offer.buy, InconsistentSide());
             require(IdLib.toId(fill.offer.market) == id, InconsistentMarket());
-            uint256 units = remaining.min(fill.units).min(ConsumableUnitsLib.consumableUnits(MIDNIGHT, id, fill.offer));
+            if (fill.offer.tick > MAX_TICK) continue;
+            uint256 units = (targetUnits - filledUnits).min(fill.units);
+            // A zero-price sale consumes no seller assets, regardless of its asset cap.
+            if (fill.offer.maxUnits > 0 || TickLib.tickToPrice(fill.offer.tick) > 0) {
+                units = units.min(ConsumableUnitsLib.consumableUnits(MIDNIGHT, id, fill.offer));
+            }
             if (fill.offer.reduceOnly) {
                 (uint128 credit,,) = IMidnight(MIDNIGHT).updatePositionView(market, id, fill.offer.maker);
                 units = units.min(credit);
             }
             if (units == 0) continue;
-            require(units <= IMidnight(MIDNIGHT).debt(id, user), InvalidUnits());
+            require(units <= IMidnight(MIDNIGHT).debt(id, msg.sender), InvalidUnits());
+
+            // Round cumulative amounts so the last fill moves the exact remainder.
+            uint256 nextMoved = collateral.mulDivDown(filledUnits + units, targetUnits);
+            roll.collateral.assets = nextMoved - moved;
+            expectingCallback = true;
             try IMidnight(MIDNIGHT)
-                .take(fill.offer, fill.ratifierData, units, user, address(0), address(0), "") returns (
+                .take(
+                    fill.offer, fill.ratifierData, units, msg.sender, address(0), address(this), abi.encode(roll)
+                ) returns (
                 uint256 buyerAssets, uint256
             ) {
-                remaining -= units;
+                filledUnits += units;
+                moved = nextMoved;
                 cost += buyerAssets;
-            } catch {}
+            } catch {
+                expectingCallback = false;
+            }
         }
-        if (remaining > 0) {
+        if (filledUnits < targetUnits) {
             require(repayEnabled, OutOfOffers());
-            IMidnight(MIDNIGHT).repay(market, remaining, user, address(0), "");
-            cost += remaining;
+            roll.collateral.assets = collateral - moved;
+            expectingCallback = true;
+            IMidnight(MIDNIGHT).repay(market, targetUnits - filledUnits, msg.sender, address(this), abi.encode(roll));
+            cost += targetUnits - filledUnits;
         }
-        // Enforce the flash budget even when tokens were donated to this contract.
-        require(cost <= assets, BorrowAssetsTooHigh());
-
         uint256 fee = cost.mulDivDown(roll.referralFeePct, WAD - roll.referralFeePct);
         require(cost + fee <= maxBorrowAssets, BorrowAssetsTooHigh());
+        if (fee > 0) IMorpho(BLUE).borrow(roll.blueMarket, fee, 0, msg.sender, roll.referralFeeRecipient);
+    }
 
+    function onBuy(
+        bytes32 id,
+        Market memory market,
+        uint256 buyerAssets,
+        uint256,
+        uint256,
+        address buyer,
+        bytes memory data
+    ) external returns (bytes32) {
+        return onRepay(id, market, buyerAssets, buyer, data);
+    }
+
+    /// @dev Midnight lets third parties name a callback. Consume the flag before any external call.
+    function onRepay(bytes32, Market memory market, uint256 assets, address user, bytes memory data)
+        public
+        returns (bytes32)
+    {
+        require(msg.sender == MIDNIGHT && expectingCallback, UnauthorizedCallback());
+        expectingCallback = false;
+        RollParams memory roll = abi.decode(data, (RollParams));
         uint256 collateralAssets = roll.collateral.assets;
-        uint256 index = roll.collateral.collateralIndex;
-        if (collateralAssets == type(uint256).max) collateralAssets = IMidnight(MIDNIGHT).collateral(id, user, index);
         if (collateralAssets > 0) {
-            IMidnight(MIDNIGHT).withdrawCollateral(market, index, collateralAssets, user, address(this));
+            IMidnight(MIDNIGHT)
+                .withdrawCollateral(market, roll.collateral.collateralIndex, collateralAssets, user, address(this));
             TokenLib.forceApproveMax(roll.blueMarket.collateralToken, BLUE);
             IMorpho(BLUE).supplyCollateral(roll.blueMarket, collateralAssets, user, "");
         }
-        IMorpho(BLUE).borrow(roll.blueMarket, cost + fee, 0, user, address(this));
-        if (fee > 0) SafeTransferLib.safeTransfer(market.loanToken, roll.referralFeeRecipient, fee);
-
-        TokenLib.forceApproveMax(market.loanToken, BLUE);
+        if (assets > 0) IMorpho(BLUE).borrow(roll.blueMarket, assets, 0, user, address(this));
+        return CALLBACK_SUCCESS;
     }
 }

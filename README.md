@@ -71,7 +71,8 @@ Use zero to leave collateral in place or `type(uint256).max` for the full balanc
 
 Use `midnightToBlueRollingBundlesV1Roll` with an empty offer list and `repayEnabled` to repay at face value.
 Pass sell offers to buy back debt first. If the offers fall short, `repayEnabled` allows repayment of the remainder at par.
-Blue must hold enough loan tokens for the flash loan and borrow simultaneously.
+Each Midnight buy or repay callback moves collateral in proportion to cumulative units filled and borrows its cost from Blue.
+The final callback moves any rounding remainder. Both positions must stay healthy after each fill. Blue rounds shares up per borrow.
 The bundle borrows the exact cost plus the referral fee, capped by `maxBorrowAssets`. Set `targetUnits` to `type(uint256).max` to roll all Midnight debt.
 
 ### [BlueBundlesV1](src/blue/BlueBundlesV1.sol)
