@@ -114,13 +114,10 @@ contract MidnightToBlueRollingBundlesV1 is IMidnightToBlueRollingBundlesV1, IMor
                 uint256 sellerPrice = TickLib.tickToPrice(fill.offer.tick);
                 uint256 buyerPrice =
                     sellerPrice + IMidnight(MIDNIGHT).settlementFee(id, market.maturity.zeroFloorSub(block.timestamp));
-                // A zero-price sale consumes no seller assets, regardless of its asset cap.
                 uint256 unitsToTake = min(
                     targetUnits - filledUnits,
                     fill.units,
-                    fill.offer.maxUnits == 0 && sellerPrice == 0
-                        ? type(uint256).max
-                        : ConsumableUnitsLib.consumableUnits(MIDNIGHT, id, fill.offer),
+                    ConsumableUnitsLib.consumableUnits(MIDNIGHT, id, fill.offer),
                     fill.offer.reduceOnly ? credit(market, id, fill.offer.maker) : type(uint256).max
                 );
                 require(unitsToTake <= IMidnight(MIDNIGHT).debt(id, user), InvalidUnits());

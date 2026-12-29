@@ -215,11 +215,10 @@ contract MidnightToBlueRollingBundlesV1Test is TokenTest {
         assertEq(blue.market(blueId).totalBorrowAssets, 50e18);
     }
 
-    function testFreeAssetCappedOffer() public {
+    function testFreeUnitCappedOffer() public {
         openMidnight();
         OfferFill[] memory fills = new OfferFill[](1);
-        fills[0].offer = offer(false, 0, 2);
-        fills[0].offer.maxAssets = 1;
+        fills[0].offer = offer(false, 100e18, 2);
         fills[0].offer.tick = 0;
         fills[0].units = ALL;
         vm.prank(borrower);
