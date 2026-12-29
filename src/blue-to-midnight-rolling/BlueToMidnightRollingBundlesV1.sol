@@ -99,14 +99,17 @@ contract BlueToMidnightRollingBundlesV1 is IBlueToMidnightRollingBundlesV1, IMor
             units = units.min(fill.units).min(ConsumableUnitsLib.consumableUnits(MIDNIGHT, id, offer));
             if (offer.reduceOnly) units = units.min(IMidnight(MIDNIGHT).debt(id, offer.maker));
             if (offer.callback != address(0)) {
-                try IBuyerAssetsBound(offer.callback)
-                    .buyerAssetsBound(id, offer.market, offer.maker, offer.callbackData) returns (
-                    uint256 bound
-                ) {
-                    units = units.min(
-                        TakeAmountsLib.buyerAssetsToUnits(MIDNIGHT, id, offer, bound.min(type(uint128).max))
+                // The optional bound may be absent even when the callback implements onBuy.
+                (bool success, bytes memory result) = offer.callback
+                    .staticcall(
+                        abi.encodeCall(
+                            IBuyerAssetsBound.buyerAssetsBound, (id, offer.market, offer.maker, offer.callbackData)
+                        )
                     );
-                } catch {}
+                if (success && result.length >= 32) {
+                    uint256 bound = abi.decode(result, (uint256)).min(type(uint128).max);
+                    units = units.min(TakeAmountsLib.buyerAssetsToUnits(MIDNIGHT, id, offer, bound));
+                }
             }
             if (units.mulDivDown(price, WAD) == 0) continue;
             try IMidnight(MIDNIGHT).take(offer, fill.ratifierData, units, user, address(this), address(0), "") returns (

@@ -210,4 +210,13 @@ contract BlueToMidnightRollingBundlesV1Test is TokenTest {
         bundles.blueToMidnightRollingBundlesV1Roll(market, roll, 0, ALL, 100e18, fills);
         assertRoll(100e18, 0, 0);
     }
+
+    function testEmptyBoundReplyDoesNotBlockNextOffer() public {
+        openBlue();
+        OfferFill[] memory fills = buyOffers();
+        fills[0].offer.callback = makeAddr("emptyCallback");
+        vm.prank(borrower);
+        bundles.blueToMidnightRollingBundlesV1Roll(market, roll, 0, ALL, 100e18, fills);
+        assertRoll(100e18, 0, 0);
+    }
 }
