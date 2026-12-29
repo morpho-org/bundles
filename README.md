@@ -73,6 +73,14 @@ The bundle withdraws through `VaultV2.deallocate`.
 
 The three entrypoints that consume market liquidity (`blueBundlesV1SupplyCollateralAndBorrow`, `blueBundlesV1Withdraw`, and `blueBundlesV1MigrateBorrowPosition`) support VaultV2's BluePublicAllocator.
 
+### [BlueToMidnightRollingBundlesV1](src/blue-to-midnight-rolling/BlueToMidnightRollingBundlesV1.sol)
+
+Roll the caller's debt from Blue to Midnight with the same loan token. Authorize the bundle on both protocols first.
+Choose the Midnight collateral index matching Blue's collateral token and an amount independently of the debt.
+Use zero to leave collateral in place or `type(uint256).max` for the full balance. Both positions must remain healthy.
+
+- `blueToMidnightRollingBundlesV1Roll` repays Blue in assets or shares and takes Midnight buy offers to fund the repayment and referral fee. Set `repayShares` to `type(uint256).max` for a full close. `maxUnits` caps all units sold, including existing credit.
+
 ### [VaultBundlesV1](src/vault/VaultBundlesV1.sol)
 
 - `vaultBundlesV1Deposit` — deposit assets into a vault.
@@ -112,6 +120,6 @@ Audits can be found in the [audits](./audits/) folder.
 
 ## Licenses
 
-`MidnightBundlesV2`, `MidnightAdapterBundlesV1`, `BlueBundlesV1`, `ZeroExLeverageBundlesV1`, `VaultBundlesV1`, and `VaultExitBundlesV1` are licensed under `BUSL-1.1` (see [LICENSE](./LICENSE)).
+`MidnightBundlesV2`, `MidnightAdapterBundlesV1`, `BlueBundlesV1`, `ZeroExLeverageBundlesV1`, `VaultBundlesV1`, `VaultExitBundlesV1`, and the Blue–Midnight rolling bundles are licensed under `BUSL-1.1` (see [LICENSE](./LICENSE)).
 
 All other files authored for this repository, including interfaces, libraries, tests, and formal verification, are under `MIT` (see [LICENSE-MIT](./LICENSE-MIT)).
