@@ -3,7 +3,7 @@
 pragma solidity 0.8.34;
 
 import {IMidnight, Market} from "../../lib/midnight/src/interfaces/IMidnight.sol";
-import {IMorpho} from "../../lib/morpho-blue/src/interfaces/IMorpho.sol";
+import {IMorpho, MarketParams} from "../../lib/morpho-blue/src/interfaces/IMorpho.sol";
 import {IBuyCallback, IRepayCallback} from "../../lib/midnight/src/interfaces/ICallbacks.sol";
 import {TickLib, MAX_TICK} from "../../lib/midnight/src/libraries/TickLib.sol";
 import {UtilsLib} from "../../lib/midnight/src/libraries/UtilsLib.sol";
@@ -12,10 +12,10 @@ import {ConsumableUnitsLib} from "../../lib/midnight/src/periphery/libraries/Con
 import {WAD, CALLBACK_SUCCESS} from "../../lib/midnight/src/libraries/ConstantsLib.sol";
 import {TokenLib} from "../libraries/TokenLib.sol";
 import {OfferFill} from "../midnight/interfaces/IMidnightBundlesV2.sol";
-import {IMidnightToBlueRollingBundlesV1, RollParams} from "./interfaces/IMidnightToBlueRollingBundlesV1.sol";
+import {IMidnightToBlueRollingBundlesV1} from "./interfaces/IMidnightToBlueRollingBundlesV1.sol";
 
 /// @dev The caller must authorize this bundle on both protocols. No wallet funds or token approvals are needed.
-/// @dev Move exactly collateral.assets of the matching Midnight collateral, zero to skip or uint256.max for the full balance.
+/// @dev Move exactly collateralAssets of the matching Midnight collateral, zero to skip or uint256.max for the full balance.
 /// @dev Both protocols enforce health. Users should check both oracles, LLTVs and the variable rate on Blue.
 /// @dev Inherits both protocols' token assumptions and requires support for approve(0) then approve(uint256.max).
 /// @dev The referral fee is floor(repayment cost * referralFeePct / (WAD - referralFeePct)).
@@ -39,18 +39,23 @@ contract MidnightToBlueRollingBundlesV1 is IMidnightToBlueRollingBundlesV1, IBuy
     /// after each fill. maxBorrowAssets includes the referral fee. Blue rounds borrow shares up per borrow.
     function midnightToBlueRollingBundlesV1Roll(
         Market memory market,
-        RollParams memory roll,
+        MarketParams memory blueMarket,
         uint256 targetUnits,
         uint256 maxBorrowAssets,
         bool repayEnabled,
-        OfferFill[] memory offerFills
+        OfferFill[] memory offerFills,
+        uint256 collateralIndex,
+        uint256 collateralAssets,
+        uint256 referralFeePct,
+        address referralFeeRecipient,
+        uint256 deadline
     ) external {
-        require(block.timestamp <= roll.deadline, DeadlinePassed());
-        require(roll.referralFeePct < WAD, PctExceeded());
-        require(market.loanToken == roll.blueMarket.loanToken, InconsistentLoanToken());
-        if (roll.collateral.assets > 0) {
+        require(block.timestamp <= deadline, DeadlinePassed());
+        require(referralFeePct < WAD, PctExceeded());
+        require(market.loanToken == blueMarket.loanToken, InconsistentLoanToken());
+        if (collateralAssets > 0) {
             require(
-                market.collateralParams[roll.collateral.collateralIndex].token == roll.blueMarket.collateralToken,
+                market.collateralParams[collateralIndex].token == blueMarket.collateralToken,
                 InconsistentCollateralToken()
             );
         }
@@ -60,9 +65,8 @@ contract MidnightToBlueRollingBundlesV1 is IMidnightToBlueRollingBundlesV1, IBuy
         if (targetUnits == type(uint256).max) targetUnits = debt;
         require(targetUnits > 0 && targetUnits <= debt, InvalidUnits());
 
-        uint256 collateral = roll.collateral.assets;
-        if (collateral == type(uint256).max) {
-            collateral = IMidnight(MIDNIGHT).collateral(id, msg.sender, roll.collateral.collateralIndex);
+        if (collateralAssets == type(uint256).max) {
+            collateralAssets = IMidnight(MIDNIGHT).collateral(id, msg.sender, collateralIndex);
         }
         TokenLib.forceApproveMax(market.loanToken, MIDNIGHT);
         uint256 filledUnits;
@@ -86,12 +90,17 @@ contract MidnightToBlueRollingBundlesV1 is IMidnightToBlueRollingBundlesV1, IBuy
             require(units <= IMidnight(MIDNIGHT).debt(id, msg.sender), InvalidUnits());
 
             // Round cumulative amounts so the last fill moves the exact remainder.
-            uint256 nextMoved = collateral.mulDivDown(filledUnits + units, targetUnits);
-            roll.collateral.assets = nextMoved - moved;
+            uint256 nextMoved = collateralAssets.mulDivDown(filledUnits + units, targetUnits);
             expectingCallback = true;
             try IMidnight(MIDNIGHT)
                 .take(
-                    fill.offer, fill.ratifierData, units, msg.sender, address(0), address(this), abi.encode(roll)
+                    fill.offer,
+                    fill.ratifierData,
+                    units,
+                    msg.sender,
+                    address(0),
+                    address(this),
+                    abi.encode(blueMarket, collateralIndex, nextMoved - moved)
                 ) returns (
                 uint256 buyerAssets, uint256
             ) {
@@ -104,14 +113,20 @@ contract MidnightToBlueRollingBundlesV1 is IMidnightToBlueRollingBundlesV1, IBuy
         }
         if (filledUnits < targetUnits) {
             require(repayEnabled, OutOfOffers());
-            roll.collateral.assets = collateral - moved;
             expectingCallback = true;
-            IMidnight(MIDNIGHT).repay(market, targetUnits - filledUnits, msg.sender, address(this), abi.encode(roll));
+            IMidnight(MIDNIGHT)
+                .repay(
+                    market,
+                    targetUnits - filledUnits,
+                    msg.sender,
+                    address(this),
+                    abi.encode(blueMarket, collateralIndex, collateralAssets - moved)
+                );
             cost += targetUnits - filledUnits;
         }
-        uint256 fee = cost.mulDivDown(roll.referralFeePct, WAD - roll.referralFeePct);
+        uint256 fee = cost.mulDivDown(referralFeePct, WAD - referralFeePct);
         require(cost + fee <= maxBorrowAssets, BorrowAssetsTooHigh());
-        if (fee > 0) IMorpho(BLUE).borrow(roll.blueMarket, fee, 0, msg.sender, roll.referralFeeRecipient);
+        if (fee > 0) IMorpho(BLUE).borrow(blueMarket, fee, 0, msg.sender, referralFeeRecipient);
     }
 
     function onBuy(
@@ -133,15 +148,14 @@ contract MidnightToBlueRollingBundlesV1 is IMidnightToBlueRollingBundlesV1, IBuy
     {
         require(msg.sender == MIDNIGHT && expectingCallback, UnauthorizedCallback());
         expectingCallback = false;
-        RollParams memory roll = abi.decode(data, (RollParams));
-        uint256 collateralAssets = roll.collateral.assets;
+        (MarketParams memory blueMarket, uint256 collateralIndex, uint256 collateralAssets) =
+            abi.decode(data, (MarketParams, uint256, uint256));
         if (collateralAssets > 0) {
-            IMidnight(MIDNIGHT)
-                .withdrawCollateral(market, roll.collateral.collateralIndex, collateralAssets, user, address(this));
-            TokenLib.forceApproveMax(roll.blueMarket.collateralToken, BLUE);
-            IMorpho(BLUE).supplyCollateral(roll.blueMarket, collateralAssets, user, "");
+            IMidnight(MIDNIGHT).withdrawCollateral(market, collateralIndex, collateralAssets, user, address(this));
+            TokenLib.forceApproveMax(blueMarket.collateralToken, BLUE);
+            IMorpho(BLUE).supplyCollateral(blueMarket, collateralAssets, user, "");
         }
-        if (assets > 0) IMorpho(BLUE).borrow(roll.blueMarket, assets, 0, user, address(this));
+        if (assets > 0) IMorpho(BLUE).borrow(blueMarket, assets, 0, user, address(this));
         return CALLBACK_SUCCESS;
     }
 }

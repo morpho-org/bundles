@@ -11,10 +11,9 @@ import {Oracle} from "../lib/midnight/test/helpers/Oracle.sol";
 import {DummyRatifier} from "../lib/midnight/test/helpers/DummyRatifier.sol";
 import {MidnightToBlueRollingBundlesV1} from "../src/midnight-to-blue-rolling/MidnightToBlueRollingBundlesV1.sol";
 import {
-    IMidnightToBlueRollingBundlesV1,
-    RollParams
+    IMidnightToBlueRollingBundlesV1
 } from "../src/midnight-to-blue-rolling/interfaces/IMidnightToBlueRollingBundlesV1.sol";
-import {OfferFill, CollateralTransfer} from "../src/midnight/interfaces/IMidnightBundlesV2.sol";
+import {OfferFill} from "../src/midnight/interfaces/IMidnightBundlesV2.sol";
 
 contract MidnightToBlueRollingBundlesV1Test is TokenTest {
     uint256 internal constant ALL = type(uint256).max;
@@ -27,7 +26,11 @@ contract MidnightToBlueRollingBundlesV1Test is TokenTest {
     ITestToken internal loan;
     ITestToken internal collateral;
     Market internal market;
-    RollParams internal roll;
+    MarketParams internal blueMarket;
+    uint256 internal collateralIndex = 1;
+    uint256 internal collateralAssets = ALL;
+    uint256 internal referralFeePct;
+    uint256 internal deadline;
     bytes32 internal id;
     Id internal blueId;
     address internal ratifier;
@@ -58,25 +61,23 @@ contract MidnightToBlueRollingBundlesV1Test is TokenTest {
                 CollateralParams({token: address(collateral), lltv: 0.8e18, liquidationCursor: 0.25e18, oracle: oracle})
             );
         id = midnight.touchMarket(market);
-        roll.blueMarket = MarketParams({
+        blueMarket = MarketParams({
             loanToken: address(loan),
             collateralToken: address(collateral),
             oracle: oracle,
             irm: address(0),
             lltv: 0.8e18
         });
-        roll.collateral = CollateralTransfer({collateralIndex: 1, assets: ALL});
-        roll.deadline = block.timestamp;
-        roll.referralFeeRecipient = recipient;
-        blueId = MarketParamsLib.id(roll.blueMarket);
-        blue.createMarket(roll.blueMarket);
+        deadline = block.timestamp;
+        blueId = MarketParamsLib.id(blueMarket);
+        blue.createMarket(blueMarket);
 
         deal(address(loan), lender, 2000e18);
         vm.startPrank(lender);
         midnight.setIsAuthorized(ratifier, true, lender);
         safeApprove(loan, address(midnight), ALL);
         safeApprove(loan, address(blue), ALL);
-        blue.supply(roll.blueMarket, 1000e18, 0, lender, "");
+        blue.supply(blueMarket, 1000e18, 0, lender, "");
         vm.stopPrank();
 
         deal(address(collateral), borrower, 200e18);
@@ -101,6 +102,22 @@ contract MidnightToBlueRollingBundlesV1Test is TokenTest {
         result.reduceOnly = !buy;
     }
 
+    function roll(uint256 target, uint256 maxBorrowAssets, bool repayEnabled, OfferFill[] memory fills) internal {
+        bundles.midnightToBlueRollingBundlesV1Roll(
+            market,
+            blueMarket,
+            target,
+            maxBorrowAssets,
+            repayEnabled,
+            fills,
+            collateralIndex,
+            collateralAssets,
+            referralFeePct,
+            recipient,
+            deadline
+        );
+    }
+
     function openMidnight() internal {
         vm.startPrank(borrower);
         midnight.supplyCollateral(market, 1, 200e18, borrower);
@@ -120,27 +137,27 @@ contract MidnightToBlueRollingBundlesV1Test is TokenTest {
     function testPrimaryFullAfterMaturity() public {
         openMidnight();
         vm.warp(market.maturity + 1);
-        roll.deadline = vm.getBlockTimestamp();
+        deadline = vm.getBlockTimestamp();
         vm.prank(borrower);
-        bundles.midnightToBlueRollingBundlesV1Roll(market, roll, ALL, 100e18, true, new OfferFill[](0));
+        roll(ALL, 100e18, true, new OfferFill[](0));
         assertRoll(0, 100e18, 200e18);
     }
 
     function testFuzzPrimaryGranular(uint256 assets) public {
         openMidnight();
-        roll.collateral.assets = bound(assets, 63e18, 137e18);
+        collateralAssets = bound(assets, 63e18, 137e18);
         vm.prank(borrower);
-        bundles.midnightToBlueRollingBundlesV1Roll(market, roll, 50e18, 50e18, true, new OfferFill[](0));
-        assertRoll(50e18, 50e18, roll.collateral.assets);
+        roll(50e18, 50e18, true, new OfferFill[](0));
+        assertRoll(50e18, 50e18, collateralAssets);
     }
 
     function testZeroCollateralUsesExistingBluePosition() public {
         openMidnight();
         vm.startPrank(borrower);
-        roll.collateral.assets = 130e18;
-        bundles.midnightToBlueRollingBundlesV1Roll(market, roll, 50e18, 50e18, true, new OfferFill[](0));
-        roll.collateral.assets = 0;
-        bundles.midnightToBlueRollingBundlesV1Roll(market, roll, ALL, 50e18, true, new OfferFill[](0));
+        collateralAssets = 130e18;
+        roll(50e18, 50e18, true, new OfferFill[](0));
+        collateralAssets = 0;
+        roll(ALL, 50e18, true, new OfferFill[](0));
         vm.stopPrank();
         assertRoll(0, 100e18, 130e18);
     }
@@ -149,10 +166,10 @@ contract MidnightToBlueRollingBundlesV1Test is TokenTest {
         openMidnight();
         vm.startPrank(borrower);
         vm.expectRevert();
-        bundles.midnightToBlueRollingBundlesV1Roll(market, roll, 50e18, ALL, true, new OfferFill[](0));
-        roll.collateral.assets = 1;
+        roll(50e18, ALL, true, new OfferFill[](0));
+        collateralAssets = 1;
         vm.expectRevert();
-        bundles.midnightToBlueRollingBundlesV1Roll(market, roll, ALL, ALL, true, new OfferFill[](0));
+        roll(ALL, ALL, true, new OfferFill[](0));
         vm.stopPrank();
         assertRoll(100e18, 0, 0);
     }
@@ -167,9 +184,9 @@ contract MidnightToBlueRollingBundlesV1Test is TokenTest {
         fills[1].units = 40e18;
         fills[2].offer = offer(false, 60e18, 4);
         fills[2].units = ALL;
-        roll.collateral.assets = 150e18 + 1;
+        collateralAssets = 150e18 + 1;
         vm.prank(borrower);
-        bundles.midnightToBlueRollingBundlesV1Roll(market, roll, ALL, 50e18, false, fills);
+        roll(ALL, 50e18, false, fills);
         assertRoll(0, 50e18, 150e18 + 1);
     }
 
@@ -181,7 +198,7 @@ contract MidnightToBlueRollingBundlesV1Test is TokenTest {
         fills[0].offer.tick = 0;
         fills[0].units = ALL;
         vm.prank(borrower);
-        bundles.midnightToBlueRollingBundlesV1Roll(market, roll, ALL, 0, false, fills);
+        roll(ALL, 0, false, fills);
         assertRoll(0, 0, 200e18);
     }
 
@@ -190,14 +207,14 @@ contract MidnightToBlueRollingBundlesV1Test is TokenTest {
         OfferFill[] memory fills = new OfferFill[](1);
         fills[0].offer = offer(false, 20e18, 2);
         fills[0].units = ALL;
-        roll.referralFeePct = 0.1e18;
+        referralFeePct = 0.1e18;
         vm.startPrank(borrower);
         vm.expectRevert(IMidnightToBlueRollingBundlesV1.OutOfOffers.selector);
-        bundles.midnightToBlueRollingBundlesV1Roll(market, roll, ALL, 100e18, false, fills);
+        roll(ALL, 100e18, false, fills);
         vm.expectRevert(IMidnightToBlueRollingBundlesV1.BorrowAssetsTooHigh.selector);
-        bundles.midnightToBlueRollingBundlesV1Roll(market, roll, ALL, 100e18 - 1, true, fills);
+        roll(ALL, 100e18 - 1, true, fills);
         assertRoll(100e18, 0, 0);
-        bundles.midnightToBlueRollingBundlesV1Roll(market, roll, ALL, 100e18, true, fills);
+        roll(ALL, 100e18, true, fills);
         vm.stopPrank();
         assertEq(loan.balanceOf(recipient), 10e18);
         assertRoll(0, 100e18, 200e18);
@@ -207,24 +224,24 @@ contract MidnightToBlueRollingBundlesV1Test is TokenTest {
         openMidnight();
         vm.startPrank(borrower);
         vm.expectRevert(IMidnightToBlueRollingBundlesV1.InvalidUnits.selector);
-        bundles.midnightToBlueRollingBundlesV1Roll(market, roll, 100e18 + 1, ALL, true, new OfferFill[](0));
+        roll(100e18 + 1, ALL, true, new OfferFill[](0));
         OfferFill[] memory fills = new OfferFill[](1);
         fills[0].offer = offer(true, 100e18, 2);
         vm.expectRevert(IMidnightToBlueRollingBundlesV1.InconsistentSide.selector);
-        bundles.midnightToBlueRollingBundlesV1Roll(market, roll, ALL, ALL, true, fills);
+        roll(ALL, ALL, true, fills);
         fills[0].offer.buy = false;
         fills[0].offer.market.maturity++;
         vm.expectRevert(IMidnightToBlueRollingBundlesV1.InconsistentMarket.selector);
-        bundles.midnightToBlueRollingBundlesV1Roll(market, roll, ALL, ALL, true, fills);
-        roll.collateral.collateralIndex = 0;
+        roll(ALL, ALL, true, fills);
+        collateralIndex = 0;
         vm.expectRevert(IMidnightToBlueRollingBundlesV1.InconsistentCollateralToken.selector);
-        bundles.midnightToBlueRollingBundlesV1Roll(market, roll, ALL, ALL, true, new OfferFill[](0));
-        roll.blueMarket.loanToken = address(0);
+        roll(ALL, ALL, true, new OfferFill[](0));
+        blueMarket.loanToken = address(0);
         vm.expectRevert(IMidnightToBlueRollingBundlesV1.InconsistentLoanToken.selector);
-        bundles.midnightToBlueRollingBundlesV1Roll(market, roll, ALL, ALL, true, new OfferFill[](0));
-        roll.deadline = 0;
+        roll(ALL, ALL, true, new OfferFill[](0));
+        deadline = 0;
         vm.expectRevert(IMidnightToBlueRollingBundlesV1.DeadlinePassed.selector);
-        bundles.midnightToBlueRollingBundlesV1Roll(market, roll, ALL, ALL, true, new OfferFill[](0));
+        roll(ALL, ALL, true, new OfferFill[](0));
         vm.stopPrank();
     }
 
