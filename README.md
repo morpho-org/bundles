@@ -63,6 +63,19 @@ Slippage is bounded by an average price of assets per unit.
 Withdrawing credit (only) can be done through the sell functions with a nonzero target and an empty `offerFills` array.
 The bundle withdraws through `VaultV2.deallocate`.
 
+### [MidnightToBlueRollingBundlesV1](src/midnight-to-blue-rolling/MidnightToBlueRollingBundlesV1.sol)
+
+Roll the caller's debt from Midnight to Blue with the same loan token. Authorize the bundle on both protocols first.
+Choose the Midnight collateral index matching Blue's collateral token and an amount independently of the debt.
+Pass the exact positive amount, including for a full withdrawal. Both positions must remain healthy.
+
+Use `midnightToBlueRollingBundlesV1Roll` with an empty offer list and `repayEnabled` to repay at face value.
+Pass sell offers to buy back debt first. The bundle skips offers whose buyer price exceeds par after settlement fees. If the offers fall short, `repayEnabled` allows repayment of the remainder at par.
+Blue credits the requested collateral before collecting it. The bundle borrows `maxBorrowAssets` up front, skips offers
+that exceed the remaining budget including fees, repays unused assets to Blue and withdraws the collateral from Midnight once.
+The user needs borrowing capacity for the full budget. Blue rounds borrow shares up and repayment shares down.
+Set `maxBorrowAssets` to `type(uint256).max` for par plus the referral fee, and `targetUnits` to `type(uint256).max` for all debt.
+
 ### [BlueBundlesV1](src/blue/BlueBundlesV1.sol)
 
 - `blueBundlesV1SupplyCollateralAndBorrow` — supply collateral and borrow.
@@ -112,6 +125,6 @@ Audits can be found in the [audits](./audits/) folder.
 
 ## Licenses
 
-`MidnightBundlesV2`, `MidnightAdapterBundlesV1`, `BlueBundlesV1`, `ZeroExLeverageBundlesV1`, `VaultBundlesV1`, and `VaultExitBundlesV1` are licensed under `BUSL-1.1` (see [LICENSE](./LICENSE)).
+`MidnightBundlesV2`, `MidnightAdapterBundlesV1`, `BlueBundlesV1`, `ZeroExLeverageBundlesV1`, `VaultBundlesV1`, `VaultExitBundlesV1`, and the Blue–Midnight rolling bundles are licensed under `BUSL-1.1` (see [LICENSE](./LICENSE)).
 
 All other files authored for this repository, including interfaces, libraries, tests, and formal verification, are under `MIT` (see [LICENSE-MIT](./LICENSE-MIT)).
