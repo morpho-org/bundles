@@ -628,10 +628,13 @@ contract VaultV2ExitBundlesTest is TokenTest {
 
     /// FORCE WITHDRAWAL ///
 
-    function testForceWithdrawInvalidAdaptersLength() public {
+    function testForceWithdrawLiquidityAdapterMismatch() public {
         _addSecondAdapter();
+        address secondAdapter = vault.adapters(1);
+        vm.prank(allocator);
+        vault.setLiquidityAdapterAndData(secondAdapter, "");
 
-        vm.expectRevert(IVaultExitBundlesV1.InvalidAdaptersLength.selector);
+        vm.expectRevert(IVaultExitBundlesV1.LiquidityAdapterMismatch.selector);
         vaultBundles.vaultExitBundlesV1ForceWithdrawVaultV2(
             address(vault), address(adapter), 0, 0, noSharesPermit, 0, address(0), block.timestamp
         );
@@ -659,6 +662,7 @@ contract VaultV2ExitBundlesTest is TokenTest {
     }
 
     function testForceWithdraw(uint256 assets) public {
+        _addSecondAdapter();
         assets = bound(assets, MIN_ASSETS, MAX_ASSETS);
         _setUpLiquid(assets);
 
@@ -793,6 +797,7 @@ contract VaultV2ExitBundlesTest is TokenTest {
     /// @dev The liquidity available through the liquidity adapter is withdrawn first, without penalty; only the
     /// remainder is force deallocated.
     function testForceWithdrawLiquidityAdapterFirst() public {
+        _addSecondAdapter();
         _setUpLiquidTwoMarkets(60e18, 40e18);
 
         vm.prank(allocator);
