@@ -35,6 +35,7 @@ All functions:
 | Contract                 | Source code                                                                                                                                                                          |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | BlueBundlesV1            | [BlueBundlesV1@main](https://github.com/morpho-org/bundles/blob/main/src/blue/BlueBundlesV1.sol)                                                                                     |
+| BlueMidnightRollingBundlesV1 | [BlueMidnightRollingBundlesV1@main](https://github.com/morpho-org/bundles/blob/main/src/blue-midnight-rolling/BlueMidnightRollingBundlesV1.sol)                                      |
 | MidnightAdapterBundlesV1 | [MidnightAdapterBundlesV1@main](https://github.com/morpho-org/bundles/blob/main/src/midnight-adapter/MidnightAdapterBundlesV1.sol)                                                   |
 | MidnightBundlesV1        | [MidnightBundlesV1@068d625de4623a522b25196928fc4b053a953141](https://github.com/morpho-org/bundles/blob/068d625de4623a522b25196928fc4b053a953141/src/midnight/MidnightBundlesV1.sol) |
 | MidnightBundlesV2        | [MidnightBundlesV2@main](https://github.com/morpho-org/bundles/blob/main/src/midnight/MidnightBundlesV2.sol)                                                                         |

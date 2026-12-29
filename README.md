@@ -63,6 +63,17 @@ Slippage is bounded by an average price of assets per unit.
 Withdrawing credit (only) can be done through the sell functions with a nonzero target and an empty `offerFills` array.
 The bundle withdraws through `VaultV2.deallocate`.
 
+### [BlueMidnightRollingBundlesV1](src/blue-midnight-rolling/BlueMidnightRollingBundlesV1.sol)
+
+Roll the caller's debt between markets with the same loan token. Authorize the bundle on both protocols first.
+Choose the Midnight collateral index matching Blue's collateral token and an amount independently of the debt.
+Use zero to leave collateral in place or `type(uint256).max` for the full balance. Both positions must remain healthy.
+
+- `blueMidnightRollingBundlesV1RollToBlueWithRepay` repays Midnight at face value through the repay callback.
+- `blueMidnightRollingBundlesV1RollToBlueWithBuy` buys back debt across sell offers, optionally repaying the remainder at face value. Blue must hold enough loan tokens for the flash loan and borrow simultaneously.
+
+Both paths borrow the exact cost plus the referral fee on Blue, capped by `maxBorrowAssets`. Set the units to `type(uint256).max` to roll all Midnight debt.
+
 ### [BlueBundlesV1](src/blue/BlueBundlesV1.sol)
 
 - `blueBundlesV1SupplyCollateralAndBorrow` — supply collateral and borrow.
@@ -112,6 +123,6 @@ Audits can be found in the [audits](./audits/) folder.
 
 ## Licenses
 
-`MidnightBundlesV2`, `MidnightAdapterBundlesV1`, `BlueBundlesV1`, `ZeroExLeverageBundlesV1`, `VaultBundlesV1`, and `VaultExitBundlesV1` are licensed under `BUSL-1.1` (see [LICENSE](./LICENSE)).
+`BlueMidnightRollingBundlesV1`, `MidnightBundlesV2`, `MidnightAdapterBundlesV1`, `BlueBundlesV1`, `ZeroExLeverageBundlesV1`, `VaultBundlesV1`, and `VaultExitBundlesV1` are licensed under `BUSL-1.1` (see [LICENSE](./LICENSE)).
 
 All other files authored for this repository, including interfaces, libraries, tests, and formal verification, are under `MIT` (see [LICENSE-MIT](./LICENSE-MIT)).
