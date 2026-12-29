@@ -146,7 +146,9 @@ contract VaultExitBundlesV1 is IVaultExitBundlesV1, IMorphoSupplyCallback, IMorp
         uint256 assetsToDeallocate = (exitAssets - assetsToWithdrawFromIdle).mulDivDown(WAD, WAD + penalty);
 
         for (uint256 i; assetsToDeallocate > 0; i++) {
-            if (!hasAllocation(vault, adapter, marketParamsList[i])) continue;
+            // Residual shares can regain value while the vault still rejects deallocation.
+            bytes32 allocationId = keccak256(abi.encode("this/marketParams", adapter, marketParamsList[i]));
+            if (IVaultV2(vault).allocation(allocationId) == 0) continue;
             bytes32 marketId = Id.unwrap(marketParamsList[i].id());
             uint256 adapterAssets = IMorphoMarketV1AdapterV2(adapter).expectedSupplyAssets(marketId);
             uint256 assets = UtilsLib.min(adapterAssets, assetsToDeallocate);
@@ -207,7 +209,8 @@ contract VaultExitBundlesV1 is IVaultExitBundlesV1, IMorphoSupplyCallback, IMorp
         address liquidityAdapter = IVaultV2(vault).liquidityAdapter();
         if (liquidityAdapter != address(0)) {
             MarketParams memory liquidityMarketParams = abi.decode(IVaultV2(vault).liquidityData(), (MarketParams));
-            if (hasAllocation(vault, liquidityAdapter, liquidityMarketParams)) {
+            bytes32 allocationId = keccak256(abi.encode("this/marketParams", liquidityAdapter, liquidityMarketParams));
+            if (IVaultV2(vault).allocation(allocationId) > 0) {
                 uint256 liquidityAdapterShares =
                     IMorphoMarketV1AdapterV2(liquidityAdapter).supplyShares(Id.unwrap(liquidityMarketParams.id()));
                 (uint256 totalSupplyAssets, uint256 totalSupplyShares, uint256 totalBorrowAssets,) =
@@ -258,15 +261,5 @@ contract VaultExitBundlesV1 is IVaultExitBundlesV1, IMorphoSupplyCallback, IMorp
         uint256 referralFeeAssets = withdrawn.mulDivDown(referralFeePct, WAD);
         if (referralFeeAssets > 0) SafeTransferLib.safeTransfer(asset, referralFeeRecipient, referralFeeAssets);
         SafeTransferLib.safeTransfer(asset, msg.sender, withdrawn - referralFeeAssets);
-    }
-
-    /// @dev Residual shares can regain value after a market leaves marketIds, but Vault V2 rejects deallocation
-    /// until the market has a nonzero allocation again.
-    function hasAllocation(address vault, address adapter, MarketParams memory marketParams)
-        internal
-        view
-        returns (bool)
-    {
-        return IVaultV2(vault).allocation(keccak256(abi.encode("this/marketParams", adapter, marketParams))) != 0;
     }
 }
