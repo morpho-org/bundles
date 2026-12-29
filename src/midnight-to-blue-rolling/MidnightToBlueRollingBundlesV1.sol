@@ -16,7 +16,6 @@ import {OfferFill} from "../midnight/interfaces/IMidnightBundlesV2.sol";
 import {IMidnightToBlueRollingBundlesV1} from "./interfaces/IMidnightToBlueRollingBundlesV1.sol";
 
 /// @dev The caller must authorize this bundle on Midnight and Blue. No token approvals are needed.
-/// @dev Pass the exact positive amount of matching Midnight collateral to move.
 /// @dev Both protocols enforce health. Users should check both oracles, LLTVs and the variable rate on Blue.
 /// @dev Inherits both protocols' token assumptions and requires support for approve(0) then approve(uint256.max).
 /// @dev The referral fee is floor(repayment cost * referralFeePct / (WAD - referralFeePct)).
