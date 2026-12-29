@@ -77,7 +77,7 @@ The three entrypoints that consume market liquidity (`blueBundlesV1SupplyCollate
 
 Roll the caller's debt from Blue to Midnight with the same loan token. Authorize the bundle on both protocols first.
 Choose the Midnight collateral index matching Blue's collateral token and an amount independently of the debt.
-Use zero to leave collateral in place or `type(uint256).max` for the full balance. Both positions must remain healthy.
+Pass an exact positive amount, including for a full withdrawal. Both positions must remain healthy.
 
 - `blueToMidnightRollingBundlesV1Roll` repays Blue in assets or shares and takes Midnight buy offers to fund the repayment and referral fee. Set `repayShares` to `type(uint256).max` for a full close. `maxUnits` caps all units sold, including existing credit.
 

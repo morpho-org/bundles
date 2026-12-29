@@ -4,15 +4,7 @@ pragma solidity >=0.8.0;
 
 import {Market} from "../../../lib/midnight/src/interfaces/IMidnight.sol";
 import {MarketParams} from "../../../lib/morpho-blue/src/interfaces/IMorpho.sol";
-import {CollateralTransfer, OfferFill} from "../../midnight/interfaces/IMidnightBundlesV2.sol";
-
-struct RollParams {
-    MarketParams blueMarket;
-    CollateralTransfer collateral;
-    uint256 referralFeePct;
-    address referralFeeRecipient;
-    uint256 deadline;
-}
+import {OfferFill} from "../../midnight/interfaces/IMidnightBundlesV2.sol";
 
 interface IBlueToMidnightRollingBundlesV1 {
     error MarketMatured();
@@ -32,10 +24,15 @@ interface IBlueToMidnightRollingBundlesV1 {
 
     function blueToMidnightRollingBundlesV1Roll(
         Market memory market,
-        RollParams memory roll,
+        MarketParams memory blueMarket,
         uint256 repayAssets,
         uint256 repayShares,
         uint256 maxUnits,
-        OfferFill[] memory offerFills
+        OfferFill[] memory offerFills,
+        uint256 collateralIndex,
+        uint256 collateralAssets,
+        uint256 referralFeePct,
+        address referralFeeRecipient,
+        uint256 deadline
     ) external;
 }
