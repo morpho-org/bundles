@@ -34,7 +34,7 @@ contract MidnightToBlueRollingBundlesV1 is IMidnightToBlueRollingBundlesV1, IMor
     /// @dev Pass no offers and enable repayment for a primary roll at face value.
     /// @dev If repayEnabled, repays any shortfall at par. Only the caller's existing debt can be bought back.
     /// @dev Blue must support borrowing maxBorrowAssets up front (uint256.max for par plus referral fee).
-    /// Unspent assets repay Blue. Borrow shares round up and repaid shares round down.
+    /// @dev Unspent assets repay Blue. Borrow shares round up and repaid shares round down.
     function midnightToBlueRollingBundlesV1Roll(
         Market memory market,
         MarketParams memory blueMarket,
