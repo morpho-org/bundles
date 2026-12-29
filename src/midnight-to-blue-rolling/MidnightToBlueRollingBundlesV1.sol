@@ -108,32 +108,34 @@ contract MidnightToBlueRollingBundlesV1 is IMidnightToBlueRollingBundlesV1, IMor
             OfferFill memory fill = offerFills[i];
             require(!fill.offer.buy, InconsistentSide());
             require(IdLib.toId(fill.offer.market) == id, InconsistentMarket());
-            if (fill.offer.tick > MAX_TICK) continue;
-            uint256 units = (targetUnits - filledUnits).min(fill.units);
-            // A zero-price sale consumes no seller assets, regardless of its asset cap.
-            uint256 sellerPrice = TickLib.tickToPrice(fill.offer.tick);
-            if (fill.offer.maxUnits > 0 || sellerPrice > 0) {
-                units = units.min(ConsumableUnitsLib.consumableUnits(MIDNIGHT, id, fill.offer));
-            }
-            if (fill.offer.reduceOnly) {
-                (uint128 credit,,) = IMidnight(MIDNIGHT).updatePositionView(market, id, fill.offer.maker);
-                units = units.min(credit);
-            }
-            if (units == 0) continue;
-            require(units <= IMidnight(MIDNIGHT).debt(id, user), InvalidUnits());
+            if (fill.offer.tick <= MAX_TICK) {
+                uint256 units = (targetUnits - filledUnits).min(fill.units);
+                // A zero-price sale consumes no seller assets, regardless of its asset cap.
+                uint256 sellerPrice = TickLib.tickToPrice(fill.offer.tick);
+                if (fill.offer.maxUnits > 0 || sellerPrice > 0) {
+                    units = units.min(ConsumableUnitsLib.consumableUnits(MIDNIGHT, id, fill.offer));
+                }
+                if (fill.offer.reduceOnly) {
+                    (uint128 credit,,) = IMidnight(MIDNIGHT).updatePositionView(market, id, fill.offer.maker);
+                    units = units.min(credit);
+                }
+                require(units <= IMidnight(MIDNIGHT).debt(id, user), InvalidUnits());
 
-            // Skip fills outside the budget even if the bundle holds donated tokens.
-            uint256 price =
-                sellerPrice + IMidnight(MIDNIGHT).settlementFee(id, market.maturity.zeroFloorSub(block.timestamp));
-            uint256 nextCost = cost + units.mulDivUp(price, WAD);
-            if (nextCost + nextCost.mulDivDown(referralFeePct, WAD - referralFeePct) > maxBorrowAssets) continue;
-            try IMidnight(MIDNIGHT)
-                .take(fill.offer, fill.ratifierData, units, user, address(0), address(0), "") returns (
-                uint256 buyerAssets, uint256
-            ) {
-                filledUnits += units;
-                cost += buyerAssets;
-            } catch {}
+                // Skip fills outside the budget even if the bundle holds donated tokens.
+                uint256 price =
+                    sellerPrice + IMidnight(MIDNIGHT).settlementFee(id, market.maturity.zeroFloorSub(block.timestamp));
+                uint256 nextCost = cost + units.mulDivUp(price, WAD);
+                uint256 nextFee = nextCost.mulDivDown(referralFeePct, WAD - referralFeePct);
+                if (units > 0 && nextCost + nextFee <= maxBorrowAssets) {
+                    try IMidnight(MIDNIGHT)
+                        .take(fill.offer, fill.ratifierData, units, user, address(0), address(0), "") returns (
+                        uint256 buyerAssets, uint256
+                    ) {
+                        filledUnits += units;
+                        cost += buyerAssets;
+                    } catch {}
+                }
+            }
         }
 
         uint256 remaining = targetUnits - filledUnits;
