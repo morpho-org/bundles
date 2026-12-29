@@ -839,7 +839,7 @@ contract MidnightBundlesV2TakerTest is TokenTest {
             sellOfferFills,
             0,
             address(0),
-            block.timestamp,
+            vm.getBlockTimestamp(),
             address(0)
         );
 
@@ -2204,7 +2204,7 @@ contract MidnightBundlesV2TakerTest is TokenTest {
             sellOfferFills,
             0,
             address(0),
-            block.timestamp,
+            vm.getBlockTimestamp(),
             address(0)
         );
         deal(address(loanToken), borrower, 2 * units);
@@ -2338,7 +2338,7 @@ contract MidnightBundlesV2TakerTest is TokenTest {
             sellOfferFills,
             0,
             address(0),
-            block.timestamp,
+            vm.getBlockTimestamp(),
             address(0)
         );
         deal(address(loanToken), borrower, 2 * units);
