@@ -146,6 +146,7 @@ contract VaultExitBundlesV1 is IVaultExitBundlesV1, IMorphoSupplyCallback, IMorp
         uint256 assetsToDeallocate = (exitAssets - assetsToWithdrawFromIdle).mulDivDown(WAD, WAD + penalty);
 
         for (uint256 i; assetsToDeallocate > 0; i++) {
+            if (!hasAllocation(vault, adapter, marketParamsList[i])) continue;
             bytes32 marketId = Id.unwrap(marketParamsList[i].id());
             uint256 adapterAssets = IMorphoMarketV1AdapterV2(adapter).expectedSupplyAssets(marketId);
             uint256 assets = UtilsLib.min(adapterAssets, assetsToDeallocate);
@@ -206,12 +207,15 @@ contract VaultExitBundlesV1 is IVaultExitBundlesV1, IMorphoSupplyCallback, IMorp
         address liquidityAdapter = IVaultV2(vault).liquidityAdapter();
         if (liquidityAdapter != address(0)) {
             MarketParams memory liquidityMarketParams = abi.decode(IVaultV2(vault).liquidityData(), (MarketParams));
-            uint256 liquidityAdapterShares =
-                IMorphoMarketV1AdapterV2(liquidityAdapter).supplyShares(Id.unwrap(liquidityMarketParams.id()));
-            (uint256 totalSupplyAssets, uint256 totalSupplyShares, uint256 totalBorrowAssets,) =
-                MorphoBalancesLib.expectedMarketBalances(IMorpho(BLUE), liquidityMarketParams);
-            uint256 liquidityAdapterAssets = liquidityAdapterShares.toAssetsDown(totalSupplyAssets, totalSupplyShares);
-            withdrawableAssets += UtilsLib.min(liquidityAdapterAssets, totalSupplyAssets - totalBorrowAssets);
+            if (hasAllocation(vault, liquidityAdapter, liquidityMarketParams)) {
+                uint256 liquidityAdapterShares =
+                    IMorphoMarketV1AdapterV2(liquidityAdapter).supplyShares(Id.unwrap(liquidityMarketParams.id()));
+                (uint256 totalSupplyAssets, uint256 totalSupplyShares, uint256 totalBorrowAssets,) =
+                    MorphoBalancesLib.expectedMarketBalances(IMorpho(BLUE), liquidityMarketParams);
+                uint256 liquidityAdapterAssets =
+                    liquidityAdapterShares.toAssetsDown(totalSupplyAssets, totalSupplyShares);
+                withdrawableAssets += UtilsLib.min(liquidityAdapterAssets, totalSupplyAssets - totalBorrowAssets);
+            }
         }
         uint256 assetsToWithdraw = UtilsLib.min(exitAssets, withdrawableAssets);
         IVaultV2(vault).withdraw(assetsToWithdraw, address(this), msg.sender);
@@ -254,5 +258,15 @@ contract VaultExitBundlesV1 is IVaultExitBundlesV1, IMorphoSupplyCallback, IMorp
         uint256 referralFeeAssets = withdrawn.mulDivDown(referralFeePct, WAD);
         if (referralFeeAssets > 0) SafeTransferLib.safeTransfer(asset, referralFeeRecipient, referralFeeAssets);
         SafeTransferLib.safeTransfer(asset, msg.sender, withdrawn - referralFeeAssets);
+    }
+
+    /// @dev Residual shares can regain value after a market leaves marketIds, but Vault V2 rejects deallocation
+    /// until the market has a nonzero allocation again.
+    function hasAllocation(address vault, address adapter, MarketParams memory marketParams)
+        internal
+        view
+        returns (bool)
+    {
+        return IVaultV2(vault).allocation(keccak256(abi.encode("this/marketParams", adapter, marketParams))) != 0;
     }
 }

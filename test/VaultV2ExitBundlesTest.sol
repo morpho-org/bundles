@@ -401,6 +401,44 @@ contract VaultV2ExitBundlesTest is TokenTest {
         assertEq(morpho.expectedSupplyAssets(marketParams, address(this)), 0, "no supply position");
     }
 
+    /// @dev Deallocating 2 assets leaves 500,000 shares worth less than one asset until more yield accrues.
+    function _setUpZeroAllocationWithYield() internal {
+        _setUpLiquidTwoMarkets(2, 100e18);
+        _accrueYield(marketParams, 1);
+        vm.prank(allocator);
+        vault.deallocate(address(adapter), abi.encode(marketParams), 2);
+        _accrueYield(marketParams, 1);
+
+        assertEq(vault.allocation(keccak256(abi.encode("this/marketParams", address(adapter), marketParams))), 0);
+        assertEq(adapter.expectedSupplyAssets(Id.unwrap(marketParams.id())), 1);
+    }
+
+    function testInKindRedemptionSkipsZeroAllocation() public {
+        _setUpZeroAllocationWithYield();
+        MarketParams[] memory markets = new MarketParams[](2);
+        markets[0] = marketParams;
+        markets[1] = otherMarket;
+
+        vaultBundles.vaultExitBundlesV1InKindRedemptionVaultV2(
+            address(vault), address(adapter), markets, 50e18, noSharesPermit, block.timestamp
+        );
+
+        assertEq(loanToken.balanceOf(address(this)), 2);
+        assertEq(morpho.expectedSupplyAssets(otherMarket, address(this)), optimalDeallocateAssets(50e18 - 2));
+    }
+
+    function testForceWithdrawSkipsZeroAllocationLiquidityMarket() public {
+        _setUpZeroAllocationWithYield();
+        vm.prank(allocator);
+        vault.setLiquidityAdapterAndData(address(adapter), abi.encode(marketParams));
+
+        vaultBundles.vaultExitBundlesV1ForceWithdrawVaultV2(
+            address(vault), address(adapter), 50e18, 0, noSharesPermit, 0, address(0), block.timestamp
+        );
+
+        assertEq(loanToken.balanceOf(address(this)), 2 + optimalDeallocateAssets(50e18 - 2));
+    }
+
     /// IN-KIND REDEMPTION ///
 
     /// @dev Mirrors the reference IkrTest: a normal withdraw from a fully illiquid vault reverts.
